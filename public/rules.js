@@ -3,13 +3,13 @@
 export const GYM = { minX: -42, maxX: 42, minZ: -10, maxZ: 48 };
 export const TRACK = { halfWidth: 15, startZ: -10, length: 2020 };
 
-// wins = how many wins you need to use it (wins are not spent)
+// cost = points you spend to upgrade to it. Upgrades are bought in order.
 export const TIERS = [
-  { name: 'Starter', mult: 1, wins: 0, color: 0x4aa3ff },
-  { name: 'Bronze', mult: 3, wins: 3, color: 0xd98a4b },
-  { name: 'Gold', mult: 8, wins: 20, color: 0xffc933 },
-  { name: 'Ruby', mult: 20, wins: 75, color: 0xff4d6d },
-  { name: 'Cosmic', mult: 60, wins: 250, color: 0xa05bff },
+  { name: 'Starter', mult: 1, cost: 0, color: 0x4aa3ff },
+  { name: 'Bronze', mult: 3, cost: 200, color: 0xd98a4b },
+  { name: 'Gold', mult: 8, cost: 1500, color: 0xffc933 },
+  { name: 'Ruby', mult: 20, cost: 10000, color: 0xff4d6d },
+  { name: 'Cosmic', mult: 60, cost: 75000, color: 0xa05bff },
 ];
 
 // The free treadmills sit in the middle, right where new players start
@@ -30,7 +30,8 @@ export const GATES = [
   { at: 2000, wins: 120 },
 ];
 export const FIRST_PLACE_BONUS = 5;
-export const TRAIN_PER_SECOND = 4;
+export const TRAIN_PER_SECOND = 4; // speed, and the same amount of points
+export const POINTS_PER_WIN = 50;
 
 // How fast you actually move for a given Speed stat
 export const runSpeed = (speed) => 10 + 6 * Math.log2(1 + speed / 50);

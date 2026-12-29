@@ -102,6 +102,7 @@ test('a race opens the gate, awards wins, and returns everyone', async (t) => {
   await sleep(400);
   assert.equal(fast.results.top[0].name, 'Fast');
   assert.equal(fast.stats.wins, 1 + 5);
+  assert.equal(fast.stats.points, 6 * 50);
   assert.equal(slow.stats.wins, 0);
   assert.ok(fast.z > 0 && slow.z > 0, 'runners return to the gym');
 });
@@ -113,6 +114,23 @@ test('rebirth needs enough speed, then resets it', async (t) => {
   p.send({ t: 'rebirth' });
   await sleep(300);
   assert.deepEqual([p.stats.speed, p.stats.wins, p.stats.rebirths], [0, 7, 1]);
+});
+
+test('upgrades need enough points, spend them, and unlock the treadmill', async (t) => {
+  const port = await startServer(t);
+  const poor = await join(t, port, 'Poor', { points: 199, wins: 500 });
+  const rich = await join(t, port, 'Rich', { points: 250 });
+  poor.send({ t: 'upgrade' });
+  rich.send({ t: 'upgrade' });
+  rich.send({ t: 'upgrade' });
+  await sleep(300);
+  assert.deepEqual([poor.stats.points, poor.stats.level], [199, 0]);
+  assert.deepEqual([rich.stats.points, rich.stats.level], [50, 1]);
+  const bronze = TREADMILLS.find((m) => m.tier === 1);
+  await Promise.all([poor.walk(bronze.x, bronze.z), rich.walk(bronze.x, bronze.z)]);
+  await sleep(600);
+  assert.equal(poor.stats.speed, 0);
+  assert.ok(rich.stats.speed > 0 && rich.stats.points > 50);
 });
 
 });

@@ -12,7 +12,7 @@ const format = (n) => (n < 10000 ? String(Math.floor(n))
 
 const load = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
 const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode */ } };
-let stats = { speed: 0, wins: 0, rebirths: 0, ...load('running-sim-save') };
+let stats = { speed: 0, points: 0, wins: 0, rebirths: 0, level: 0, ...load('running-sim-save') };
 
 // ---------- Scene ----------
 
@@ -152,7 +152,7 @@ for (const mill of TREADMILLS) {
   box(TREADMILL.width, 1, 0.4, material, 0, 3.2, -3.2, group);
 }
 TIERS.forEach((tier, i) => {
-  const sign = label([`${tier.name} x${tier.mult}`, tier.wins ? `${tier.wins} wins` : 'Free'], 1.7);
+  const sign = label([`${tier.name} x${tier.mult}`, tier.cost ? `${format(tier.cost)} points` : 'Free'], 1.7);
   sign.position.set(TIER_X[i], 7, 8);
   scene.add(sign);
 });
@@ -252,7 +252,7 @@ function handle(m) {
     me.x = m.x;
     me.z = m.z;
   } else if (m.t === 'stats') {
-    stats = { speed: m.speed, wins: m.wins, rebirths: m.rebirths };
+    stats = { speed: m.speed, points: m.points, wins: m.wins, rebirths: m.rebirths, level: m.level };
     store('running-sim-save', stats);
     showStats();
   } else if (m.t === 'toast') toast(m.text);
@@ -282,8 +282,12 @@ function handle(m) {
 
 function showStats() {
   $('speed').textContent = format(stats.speed);
+  $('points').textContent = format(stats.points);
   $('wins').textContent = format(stats.wins);
   $('rebirths').textContent = stats.rebirths;
+  const next = TIERS[stats.level + 1];
+  $('upgrade').disabled = !next || stats.points < next.cost;
+  $('upgrade').textContent = next ? `Upgrade to ${next.name} (${format(next.cost)} points)` : 'Best treadmill unlocked';
   const cost = rebirthCost(stats.rebirths);
   $('rebirth').disabled = stats.speed < cost;
   $('rebirth').textContent = `Rebirth (${format(cost)} speed)`;
@@ -318,9 +322,9 @@ function showRace() {
   let hint = '';
   if (mill) {
     const tier = TIERS[mill.tier];
-    hint = stats.wins >= tier.wins
+    hint = mill.tier <= stats.level
       ? `Training x${tier.mult * gainMultiplier(stats.rebirths)}`
-      : `${tier.name} needs ${tier.wins} wins (you have ${format(stats.wins)})`;
+      : `${tier.name} is locked. Your next upgrade is ${TIERS[stats.level + 1].name}`;
   } else if (me.z > TRACK.startZ) {
     if (running) hint = 'Run down the red track! Each gate gives wins';
     else hint = me.z < -4 ? 'Get ready, the barrier drops when the timer hits 0' : 'Stand on a treadmill to train';
@@ -390,6 +394,7 @@ const faceTrack = (place) => { yaw = 0; me.r = 0; send({ t: 'goto', place }); };
 button('toGym', () => { faceTrack('gym'); yaw = Math.PI; });
 button('toStart', () => faceTrack('start'));
 button('rebirth', () => send({ t: 'rebirth' }));
+button('upgrade', () => send({ t: 'upgrade' }));
 button('jump', jump);
 
 const savedName = load('running-sim-name');
