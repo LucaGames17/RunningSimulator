@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {
   GYM, TRACK, TIERS, TIER_X, TREADMILL, TREADMILLS, GATES,
-  runSpeed, rebirthCost, gainMultiplier, treadmillAt, clampMove,
+  SHOES, runSpeed, topSpeed, rebirthCost, gainMultiplier, treadmillAt, clampMove,
   SPEED_TRACK, RIVALS, onSpeedTrack, rivalTime, runReward,
 } from './rules.js';
 
@@ -15,7 +15,7 @@ const load = (key) => { try { return JSON.parse(localStorage.getItem(key)); } ca
 const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode */ } };
 const saved = load('running-sim-save');
 let stats = {
-  speed: 0, wins: 0, rebirths: 0, level: 0, rivals: 0, pick: 0,
+  speed: 0, wins: 0, rebirths: 0, level: 0, shoes: 0, rivals: 0, pick: 0,
   money: saved?.points ?? 0, // older saves called it points
   ...saved,
 };
@@ -202,11 +202,14 @@ function createRunner(id, name) {
     root.add(pivot);
     return pivot;
   };
+  const shoe = paint(SHOES[0].color);
   const runner = {
+    shoe,
     root, phase: 0, x: 0, y: 0, z: 0, r: 0, target: null,
     legs: [limb(-0.32, 1.3, shorts, 1.3), limb(0.32, 1.3, shorts, 1.3)],
     arms: [limb(-0.82, 2.5, skin, 1.1), limb(0.82, 2.5, skin, 1.1)],
   };
+  for (const leg of runner.legs) box(0.5, 0.28, 0.75, shoe, 0, -1.17, -0.12, leg);
   const tag = label([name], 0.9);
   tag.position.y = 4.4;
   root.add(tag);
@@ -290,7 +293,7 @@ function handle(m) {
     me.x = m.x;
     me.z = m.z;
   } else if (m.t === 'stats') {
-    stats = { speed: m.speed, money: m.money, wins: m.wins, rebirths: m.rebirths, level: m.level, rivals: m.rivals, pick: m.pick };
+    stats = { speed: m.speed, money: m.money, wins: m.wins, rebirths: m.rebirths, level: m.level, shoes: m.shoes, rivals: m.rivals, pick: m.pick };
     store('running-sim-save', stats);
     showStats();
   } else if (m.t === 'trial') trialAt = m.running ? performance.now() : null;
@@ -311,6 +314,7 @@ function handle(m) {
         runners.set(p.id, runner);
       }
       runner.target = p;
+      runner.shoe.color.set(SHOES[p.shoes].color);
     }
     for (const id of [...runners.keys()]) if (!seen.has(id)) removeRunner(id);
     showBoard(m.players);
@@ -327,6 +331,10 @@ function showStats() {
   const next = TIERS[stats.level + 1];
   $('upgrade').disabled = !next || stats.money < next.cost;
   $('upgrade').textContent = next ? `Upgrade to ${next.name} ($${format(next.cost)})` : 'Best treadmill unlocked';
+  const shoes = SHOES[stats.shoes + 1];
+  $('shoes').disabled = !shoes || stats.money < shoes.cost;
+  $('shoes').textContent = shoes
+    ? `${shoes.name} +${Math.round(shoes.boost * 100)}% ($${format(shoes.cost)})` : 'Best shoes owned';
   const cost = rebirthCost(stats.rebirths);
   $('rebirth').disabled = stats.speed < cost;
   $('rebirth').textContent = `Rebirth (${format(cost)} speed)`;
@@ -352,7 +360,7 @@ function showSpeedTrack() {
   $('picker').hidden = trialAt !== null;
   $('easier').disabled = stats.pick === 0;
   $('harder').disabled = stats.pick >= Math.min(stats.rivals, RIVALS.length - 1);
-  const mine = Math.floor(runSpeed(stats.speed) * 10) / 10;
+  const mine = Math.floor(topSpeed(stats.speed, stats.shoes) * 10) / 10;
   $('race').className = trialAt === null ? '' : 'go';
   if (trialAt === null) {
     $('race').textContent = `Rival ${stats.pick + 1} of ${RIVALS.length}: beat ${rivalTime(target).toFixed(1)}s`;
@@ -458,6 +466,7 @@ button('toSpeed', () => faceTrack('speed'));
 button('easier', () => send({ t: 'pick', rival: stats.pick - 1 }));
 button('harder', () => send({ t: 'pick', rival: stats.pick + 1 }));
 button('upgrade', () => send({ t: 'upgrade' }));
+button('shoes', () => send({ t: 'shoes' }));
 button('jump', jump);
 
 const savedName = load('running-sim-name');
@@ -484,7 +493,7 @@ function moveMe(dt) {
   if (size > 1) { ix /= size; iz /= size; }
   me.pace = 0;
   if (size > 0.1) {
-    const top = runSpeed(stats.speed);
+    const top = topSpeed(stats.speed, stats.shoes);
     const pace = me.z < 0 ? top : Math.min(top, 22); // full speed would be uncontrollable indoors
     const dx = (ix * Math.cos(yaw) + iz * Math.sin(yaw)) * pace * dt;
     const dz = (-ix * Math.sin(yaw) + iz * Math.cos(yaw)) * pace * dt;

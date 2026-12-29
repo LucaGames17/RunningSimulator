@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import WebSocket from 'ws';
-import { TREADMILLS, TIERS, MONEY_PER_WIN, RIVALS, runSpeed, runReward } from '../public/rules.js';
+import { TREADMILLS, TIERS, SHOES, topSpeed, MONEY_PER_WIN, RIVALS, runSpeed, runReward } from '../public/rules.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -146,6 +146,23 @@ test('a beaten rival can be raced again for money', async (t) => {
   await sleep(300);
   assert.ok(p.stats.money > 0);
   assert.equal(p.stats.rivals, 3);
+});
+
+test('shoes need enough money and are bought one at a time', async (t) => {
+  const port = await startServer(t);
+  const poor = await join(t, port, 'Poor', { money: SHOES[1].cost - 1 });
+  const rich = await join(t, port, 'Rich', { money: SHOES[1].cost + 5 });
+  poor.send({ t: 'shoes' });
+  rich.send({ t: 'shoes' });
+  rich.send({ t: 'shoes' });
+  await sleep(300);
+  assert.deepEqual([poor.stats.money, poor.stats.shoes], [SHOES[1].cost - 1, 0]);
+  assert.deepEqual([rich.stats.money, rich.stats.shoes], [5, 1]);
+  assert.equal(rich.state.players.find((p) => p.id === rich.id).shoes, 1);
+});
+
+test('each pair of shoes is faster than the last', () => {
+  for (let i = 1; i < SHOES.length; i++) assert.ok(topSpeed(100, i) > topSpeed(100, i - 1));
 });
 
 test('there are five treadmills, one of each kind', () => {

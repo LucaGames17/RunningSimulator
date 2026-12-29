@@ -18,7 +18,7 @@ button:hover { filter: brightness(1.12); }
 button:focus-visible, input:focus-visible { outline: 3px solid #ffe14d; }
 button:disabled { background: #59647a; cursor: default; filter: none; }
 #rebirth:not(:disabled) { background: #a03be0; }
-#upgrade:not(:disabled) { background: #1c9a4b; }
+#upgrade:not(:disabled), #shoes:not(:disabled) { background: #1c9a4b; }
 #jump { display: none; }
 #stick { position: absolute; width: 110px; height: 110px; margin: -55px; border-radius: 50%; background: #ffffff40; }
 #stick div { position: absolute; left: 30px; top: 30px; width: 50px; height: 50px; border-radius: 50%; background: #ffffffb0; }
@@ -31,6 +31,7 @@ button:disabled { background: #59647a; cursor: default; filter: none; }
 #join button { width: 100%; font-size: 19px; background: #1c9a4b; }
 .small { margin-bottom: 0; font-size: 13px; opacity: .8; }
 @media (pointer: coarse) { #jump { display: block; } }
+@media (max-width: 1000px) { #hint { bottom: 142px; } }
 @media (max-width: 700px) {
   #race { top: 172px; font-size: 16px; }
   #hint { bottom: 170px; }

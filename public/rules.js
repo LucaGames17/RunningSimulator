@@ -12,6 +12,15 @@ export const TIERS = [
   { name: 'Cosmic', mult: 25, cost: 15000, color: 0xa05bff },
 ];
 
+// Shoes make you run a little faster everywhere. Bought in order.
+export const SHOES = [
+  { name: 'Old shoes', boost: 0, cost: 0, color: 0x8a8f99 },
+  { name: 'Sneakers', boost: 0.03, cost: 30, color: 0xffffff },
+  { name: 'Runners', boost: 0.06, cost: 250, color: 0x2fd3ff },
+  { name: 'Spikes', boost: 0.1, cost: 1500, color: 0xff7a1a },
+  { name: 'Rockets', boost: 0.15, cost: 8000, color: 0xff2fd0 },
+];
+
 // One treadmill of each kind. The free one sits in the middle, right where new players start
 export const TIER_X = [0, -16, 16, -32, 32];
 export const TREADMILL = { width: 6, depth: 7 };
@@ -53,6 +62,7 @@ export const MONEY_PER_WIN = 10;
 
 // How fast you actually move for a given Speed stat
 export const runSpeed = (speed) => 10 + 6 * Math.log2(1 + speed / 50);
+export const topSpeed = (speed, shoes) => runSpeed(speed) * (1 + SHOES[shoes].boost);
 export const rebirthCost = (rebirths) => 1000 * 3 ** rebirths;
 export const gainMultiplier = (rebirths) => 1 + rebirths;
 

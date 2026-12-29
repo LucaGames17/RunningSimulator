@@ -4,9 +4,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import {
-  TIERS, GATES, TRACK, FIRST_PLACE_BONUS, TRAIN_PER_SECOND, MONEY_PER_WIN,
+  TIERS, SHOES, GATES, TRACK, FIRST_PLACE_BONUS, TRAIN_PER_SECOND, MONEY_PER_WIN,
   SPEED_TRACK, RIVALS, onSpeedTrack, rivalTime, runReward,
-  runSpeed, rebirthCost, gainMultiplier, treadmillAt, clampMove,
+  topSpeed, rebirthCost, gainMultiplier, treadmillAt, clampMove,
 } from './public/rules.js';
 
 const PORT = process.env.PORT || 3000;
@@ -72,7 +72,7 @@ const sendStats = (p) => {
   p.dirty = false;
   send(p, {
     t: 'stats', speed: Math.floor(p.speed), money: Math.floor(p.money),
-    wins: p.wins, rebirths: p.rebirths, level: p.level, rivals: p.rivals, pick: p.pick,
+    wins: p.wins, rebirths: p.rebirths, level: p.level, shoes: p.shoes, rivals: p.rivals, pick: p.pick,
   });
 };
 
@@ -86,7 +86,7 @@ function move(p, m) {
   if (m.epoch !== p.epoch) return;
   if (![m.x, m.y, m.z, m.r].every(Number.isFinite)) return;
   const now = Date.now();
-  const top = runSpeed(p.speed) * 1.15;
+  const top = topSpeed(p.speed, p.shoes) * 1.15;
   // Distance allowance builds up over time, with a little slack for lag
   p.allowance = Math.min(top * 0.8, p.allowance + top * (now - p.movedAt) / 1000);
   p.movedAt = now;
@@ -121,7 +121,7 @@ function pickRival(p, n) {
 
 // The hardest unlocked rival this player is fast enough to beat
 function suggestRival(p) {
-  const top = runSpeed(p.speed);
+  const top = topSpeed(p.speed, p.shoes);
   pickRival(p, Math.max(0, RIVALS.findLastIndex((r, i) => i <= p.rivals && r.speed < top)));
 }
 
@@ -144,7 +144,7 @@ function runTrial(p, now) {
     send(p, { t: 'trial', running: false });
   } else if (dist >= SPEED_TRACK.length && !rivalFinished(p, now)) {
     const seconds = (now - p.trialAt) / 1000;
-    const reward = runReward(rival, Math.min(runSpeed(p.speed), SPEED_TRACK.length / seconds));
+    const reward = runReward(rival, Math.min(topSpeed(p.speed, p.shoes), SPEED_TRACK.length / seconds));
     p.money += reward;
     p.dirty = true;
     endTrial(p, `You beat it in ${seconds.toFixed(1)}s! +$${reward}`);
@@ -173,6 +173,15 @@ function upgrade(p) {
   p.level++;
   sendStats(p);
   send(p, { t: 'toast', text: `${next.name} treadmill unlocked! x${next.mult} training` });
+}
+
+function buyShoes(p) {
+  const next = SHOES[p.shoes + 1];
+  if (!next || p.money < next.cost) return;
+  p.money -= next.cost;
+  p.shoes++;
+  sendStats(p);
+  send(p, { t: 'toast', text: `${next.name}! You run ${Math.round(next.boost * 100)}% faster` });
 }
 
 function goTo(p, place) {
@@ -243,7 +252,7 @@ setInterval(() => {
     race: { phase: race.phase, left: Math.max(0, race.endsAt - now) },
     players: [...players.values()].map((p) => ({
       id: p.id, name: p.name, x: round(p.x), y: round(p.y), z: round(p.z), r: round(p.r),
-      speed: Math.floor(p.speed), wins: p.wins, training: p.training,
+      speed: Math.floor(p.speed), wins: p.wins, training: p.training, shoes: p.shoes,
     })),
   });
 }, TICK_MS);
@@ -267,6 +276,7 @@ function join(ws, m) {
     speed: savedNumber(save.speed, 1e12),
     money: savedNumber(save.money, 1e12),
     level: savedNumber(save.level, TIERS.length - 1),
+    shoes: savedNumber(save.shoes, SHOES.length - 1),
     rivals: savedNumber(save.rivals, RIVALS.length),
     wins: savedNumber(save.wins, 1e9),
     rebirths: savedNumber(save.rebirths, 100),
@@ -296,6 +306,7 @@ wss.on('connection', (ws) => {
     } else if (m.t === 'move') move(player, m);
     else if (m.t === 'rebirth') rebirth(player);
     else if (m.t === 'upgrade') upgrade(player);
+    else if (m.t === 'shoes') buyShoes(player);
     else if (m.t === 'pick') pickRival(player, m.rival);
     else if (m.t === 'goto') goTo(player, m.place);
   });
