@@ -31,9 +31,10 @@ async function join(t, port, name, save) {
   });
   p.send = (m) => ws.send(JSON.stringify(m));
   p.move = (x, z) => { p.x = x; p.z = z; p.send({ t: 'move', x, y: 0, z, r: 0, epoch: p.epoch }); };
-  // Walk at a legal pace
+  // Walk at a legal pace, stopping early if the server teleports us
   p.walk = async (x, z, pace = 9) => {
-    for (;;) {
+    const { epoch } = p;
+    while (p.epoch === epoch) {
       const d = Math.hypot(x - p.x, z - p.z);
       const step = Math.min(d, pace * 0.05);
       if (d < 0.01) return;
@@ -48,7 +49,7 @@ async function join(t, port, name, save) {
 }
 
 // Each test has its own server, so they can run side by side
-describe('server', { concurrency: true }, () => {
+describe('server', { concurrency: true, timeout: 30000 }, () => {
 
 test('serves the game but nothing outside public', async (t) => {
   const port = await startServer(t);
@@ -131,6 +132,22 @@ test('upgrades need enough points, spend them, and unlock the treadmill', async 
   await sleep(600);
   assert.equal(poor.stats.speed, 0);
   assert.ok(rich.stats.speed > 0 && rich.stats.points > 50);
+});
+
+test('the speed track rewards beating the rival, and only that', async (t) => {
+  // A group race is running at the same time and must not be affected
+  const port = await startServer(t, { WAIT_SECONDS: '0.2', RACE_SECONDS: '30' });
+  const fast = await join(t, port, 'Fast', { speed: 1e6 });
+  const slow = await join(t, port, 'Slow', { rivals: 7 });
+  fast.send({ t: 'goto', place: 'speed' });
+  slow.send({ t: 'goto', place: 'speed' });
+  await sleep(400);
+  assert.ok(fast.x > 100 && slow.x > 100);
+  await Promise.all([fast.walk(fast.x, -301, runSpeed(1e6) * 0.9), slow.walk(slow.x, -5)]);
+  await sleep(1500);
+  assert.deepEqual([fast.stats.rivals, fast.stats.points, fast.stats.wins], [1, 100, 0]);
+  assert.deepEqual([slow.stats.rivals, slow.stats.points], [7, 0]);
+  assert.ok(fast.z === 8 && slow.z === 8, 'both return to the start');
 });
 
 });

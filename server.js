@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import {
   TIERS, GATES, TRACK, FIRST_PLACE_BONUS, TRAIN_PER_SECOND, POINTS_PER_WIN,
+  SPEED_TRACK, RIVALS, onSpeedTrack,
   runSpeed, rebirthCost, gainMultiplier, treadmillAt, clampMove,
 } from './public/rules.js';
 
@@ -63,6 +64,7 @@ function teleport(p, x, z) {
   p.x = x;
   p.z = z;
   p.epoch++;
+  p.trialAt = 0;
   send(p, { t: 'teleport', x, z, epoch: p.epoch });
 }
 
@@ -70,7 +72,7 @@ const sendStats = (p) => {
   p.dirty = false;
   send(p, {
     t: 'stats', speed: Math.floor(p.speed), points: Math.floor(p.points),
-    wins: p.wins, rebirths: p.rebirths, level: p.level,
+    wins: p.wins, rebirths: p.rebirths, level: p.level, rivals: p.rivals,
   });
 };
 
@@ -98,6 +100,7 @@ function move(p, m) {
   p.r = m.r;
   if (Math.hypot(to.x - m.x, to.z - m.z) > 0.5) teleport(p, p.x, p.z);
 
+  if (onSpeedTrack(p)) return runTrial(p, now);
   if (race.phase !== 'run') return;
   p.best = Math.max(p.best, TRACK.startZ - p.z);
   while (p.gate < GATES.length && p.best >= GATES[p.gate].at) {
@@ -106,6 +109,37 @@ function move(p, m) {
     p.gate++;
   }
 }
+
+const toSpeedTrack = (p) => teleport(p, SPEED_TRACK.x + (Math.random() - 0.5) * 8, 8);
+
+function endTrial(p, text) {
+  toSpeedTrack(p);
+  send(p, { t: 'trial', running: false });
+  send(p, { t: 'toast', text });
+}
+
+// Called on every move: crossing the start line starts the clock
+function runTrial(p, now) {
+  const rival = RIVALS[p.rivals];
+  if (!rival) return;
+  const dist = SPEED_TRACK.startZ - p.z;
+  if (!p.trialAt) {
+    if (dist <= 0) return;
+    p.trialAt = now;
+    send(p, { t: 'trial', running: true });
+  } else if (dist < 0) {
+    p.trialAt = 0;
+    send(p, { t: 'trial', running: false });
+  } else if (dist >= SPEED_TRACK.length && !rivalFinished(p, now)) {
+    p.rivals++;
+    p.points += rival.points;
+    p.dirty = true;
+    endTrial(p, `You beat ${rival.speed} m/s! +${rival.points} points`);
+  }
+}
+
+const rivalFinished = (p, now) =>
+  now - p.trialAt > SPEED_TRACK.length / RIVALS[p.rivals].speed * 1000;
 
 function rebirth(p) {
   if (p.speed < rebirthCost(p.rebirths)) return;
@@ -125,10 +159,12 @@ function upgrade(p) {
 }
 
 function goTo(p, place) {
-  if (race.phase === 'run' && p.z < TRACK.startZ) return;
+  if (race.phase === 'run' && p.z < TRACK.startZ && !onSpeedTrack(p)) return;
+  send(p, { t: 'trial', running: false });
   const x = (Math.random() - 0.5) * 20;
   if (place === 'start') teleport(p, x, -7);
   else if (place === 'gym') teleport(p, x, 4);
+  else if (place === 'speed') toSpeedTrack(p);
 }
 
 function startRace() {
@@ -155,7 +191,7 @@ function endRace() {
     });
   }
   for (const p of players.values()) {
-    if (p.z < TRACK.startZ) teleport(p, (Math.random() - 0.5) * 20, 4);
+    if (p.z < TRACK.startZ && !onSpeedTrack(p)) teleport(p, (Math.random() - 0.5) * 20, 4);
   }
 }
 
@@ -175,6 +211,9 @@ setInterval(() => {
       p.speed += gain;
       p.points += gain;
       p.dirty = true;
+    }
+    if (p.trialAt && rivalFinished(p, now)) {
+      endTrial(p, `Too slow! You need to beat ${RIVALS[p.rivals].speed} m/s`);
     }
     if (p.dirty && ticks % 3 === 0) sendStats(p);
   }
@@ -210,10 +249,11 @@ function join(ws, m) {
     speed: savedNumber(save.speed, 1e12),
     points: savedNumber(save.points, 1e12),
     level: savedNumber(save.level, TIERS.length - 1),
+    rivals: savedNumber(save.rivals, RIVALS.length),
     wins: savedNumber(save.wins, 1e9),
     rebirths: savedNumber(save.rebirths, 100),
     epoch: 0, allowance: 5, movedAt: Date.now(),
-    gate: 0, best: 0, training: false, dirty: false,
+    gate: 0, best: 0, trialAt: 0, training: false, dirty: false,
   };
   players.set(id, p);
   send(p, { t: 'welcome', id, x: p.x, z: p.z, epoch: p.epoch });

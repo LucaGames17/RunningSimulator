@@ -29,6 +29,21 @@ export const GATES = [
   { at: 1600, wins: 60 },
   { at: 2000, wins: 120 },
 ];
+// Speed track: outrun a rival who runs at a set speed (metres per second).
+// Each one can be beaten once, in order.
+export const SPEED_TRACK = { x: 200, halfWidth: 10, startZ: 0, backZ: 12, length: 300 };
+export const RIVALS = [
+  { speed: 14, points: 100 },
+  { speed: 20, points: 250 },
+  { speed: 28, points: 600 },
+  { speed: 36, points: 1500 },
+  { speed: 45, points: 4000 },
+  { speed: 55, points: 10000 },
+  { speed: 70, points: 30000 },
+  { speed: 90, points: 100000 },
+];
+export const onSpeedTrack = (p) => p.x > 100;
+
 export const FIRST_PLACE_BONUS = 5;
 export const TRAIN_PER_SECOND = 4; // speed, and the same amount of points
 export const POINTS_PER_WIN = 50;
@@ -47,6 +62,13 @@ const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 
 // Keeps a move inside the gym, or on the track while the gate is open
 export function clampMove(from, x, z, gateOpen) {
+  if (onSpeedTrack(from)) {
+    const { x: middle, halfWidth, startZ, backZ, length } = SPEED_TRACK;
+    return {
+      x: clamp(x, middle - halfWidth, middle + halfWidth),
+      z: clamp(z, startZ - length - 10, backZ),
+    };
+  }
   const onTrack = from.z < TRACK.startZ;
   const mayEnter = gateOpen && Math.abs(x) <= TRACK.halfWidth;
   if (!onTrack && !mayEnter) z = Math.max(z, TRACK.startZ);

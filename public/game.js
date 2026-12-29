@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   GYM, TRACK, TIERS, TIER_X, TREADMILL, TREADMILLS, GATES,
   runSpeed, rebirthCost, gainMultiplier, treadmillAt, clampMove,
+  SPEED_TRACK, RIVALS, onSpeedTrack,
 } from './rules.js';
 
 const $ = (id) => document.getElementById(id);
@@ -12,7 +13,7 @@ const format = (n) => (n < 10000 ? String(Math.floor(n))
 
 const load = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
 const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode */ } };
-let stats = { speed: 0, points: 0, wins: 0, rebirths: 0, level: 0, ...load('running-sim-save') };
+let stats = { speed: 0, points: 0, wins: 0, rebirths: 0, level: 0, rivals: 0, ...load('running-sim-save') };
 
 // ---------- Scene ----------
 
@@ -115,6 +116,25 @@ GATES.forEach((gate, i) => {
   scene.add(sign);
 });
 
+// Speed track
+{
+  const { x, halfWidth, startZ, backZ, length } = SPEED_TRACK;
+  const middle = startZ - length / 2;
+  box(halfWidth * 2 + 2, 0.1, length + 34, paint(0x3a4a7a), x, -0.06, middle + 1);
+  box(halfWidth * 2, 0.06, backZ - startZ, paint(0x35c46a), x, 0.02, (backZ + startZ) / 2);
+  for (const lane of [-10, -5, 0, 5, 10]) box(0.2, 0.04, length, white, x + lane, 0.02, middle);
+  const post = paint(0xffc933);
+  for (let d = 0; d <= length; d += 50) {
+    for (const side of [-1, 1]) box(0.8, 5, 0.8, post, x + side * (halfWidth + 1.5), 2.5, startZ - d);
+  }
+  const finish = startZ - length;
+  for (const side of [-1, 1]) box(1, 10, 1, post, x + side * (halfWidth + 1.5), 5, finish);
+  box(halfWidth * 2 + 4, 1.6, 1, post, x, 10, finish);
+  const sign = label(['FINISH'], 5);
+  sign.position.set(x, 14, finish);
+  scene.add(sign);
+}
+
 // Trees make your speed visible
 {
   const count = 260;
@@ -210,6 +230,18 @@ function poseRunner(runner, pace, dt) {
   runner.legs[1].rotation.x = runner.arms[0].rotation.x = -swing;
 }
 
+// The rival only exists in your own browser; the server keeps the real time
+const rival = createRunner(8, 'Rival');
+let trialAt = null;
+const rivalDistance = () => (trialAt === null || !RIVALS[stats.rivals] ? 0
+  : Math.min(SPEED_TRACK.length, RIVALS[stats.rivals].speed * (performance.now() - trialAt) / 1000));
+
+function moveRival(dt) {
+  rival.root.visible = onSpeedTrack(me) && stats.rivals < RIVALS.length;
+  Object.assign(rival, { x: SPEED_TRACK.x - 7.5, z: SPEED_TRACK.startZ - rivalDistance() });
+  poseRunner(rival, trialAt === null ? 0 : RIVALS[stats.rivals]?.speed ?? 0, dt);
+}
+
 // ---------- Connection ----------
 
 let ws;
@@ -245,6 +277,7 @@ function connect() {
 function handle(m) {
   if (m.t === 'welcome') {
     myId = m.id;
+    trialAt = null;
     epoch = m.epoch;
     Object.assign(me, { x: m.x, y: 0, z: m.z, vy: 0 });
   } else if (m.t === 'teleport') {
@@ -252,10 +285,11 @@ function handle(m) {
     me.x = m.x;
     me.z = m.z;
   } else if (m.t === 'stats') {
-    stats = { speed: m.speed, points: m.points, wins: m.wins, rebirths: m.rebirths, level: m.level };
+    stats = { speed: m.speed, points: m.points, wins: m.wins, rebirths: m.rebirths, level: m.level, rivals: m.rivals };
     store('running-sim-save', stats);
     showStats();
-  } else if (m.t === 'toast') toast(m.text);
+  } else if (m.t === 'trial') trialAt = m.running ? performance.now() : null;
+  else if (m.t === 'toast') toast(m.text);
   else if (m.t === 'full') full = true;
   else if (m.t === 'results') {
     const [first] = m.top;
@@ -308,7 +342,27 @@ function showBoard(list) {
   $('board').replaceChildren(...rows);
 }
 
+function showSpeedTrack() {
+  const target = RIVALS[stats.rivals];
+  const mine = Math.floor(runSpeed(stats.speed) * 10) / 10;
+  $('race').className = trialAt === null ? '' : 'go';
+  if (!target) {
+    $('race').textContent = 'All rivals beaten!';
+    $('hint').textContent = `You run ${mine} m/s. Nobody left can catch you`;
+  } else if (trialAt === null) {
+    $('race').textContent = `Rival ${stats.rivals + 1} of ${RIVALS.length}: ${target.speed} m/s`;
+    $('hint').textContent = `You run ${mine} m/s. ${mine > target.speed
+      ? `Run to the finish to win ${format(target.points)} points` : 'Train more to beat this rival'}`;
+  } else {
+    const dist = Math.max(0, Math.floor(SPEED_TRACK.startZ - me.z));
+    $('race').textContent = `You ${dist}m - Rival ${Math.floor(rivalDistance())}m`;
+    $('hint').textContent = '';
+  }
+  $('hint').hidden = !$('hint').textContent;
+}
+
 function showRace() {
+  if (onSpeedTrack(me)) return showSpeedTrack();
   const left = Math.max(0, Math.ceil((race.endsAt - performance.now()) / 1000));
   const running = race.phase === 'run';
   $('race').className = running ? 'go' : '';
@@ -394,6 +448,7 @@ const faceTrack = (place) => { yaw = 0; me.r = 0; send({ t: 'goto', place }); };
 button('toGym', () => { faceTrack('gym'); yaw = Math.PI; });
 button('toStart', () => faceTrack('start'));
 button('rebirth', () => send({ t: 'rebirth' }));
+button('toSpeed', () => faceTrack('speed'));
 button('upgrade', () => send({ t: 'upgrade' }));
 button('jump', jump);
 
@@ -449,6 +504,7 @@ renderer.setAnimationLoop((now) => {
     }
     showRace();
   }
+  moveRival(dt);
 
   for (const [id, runner] of runners) {
     const target = runner.target;
