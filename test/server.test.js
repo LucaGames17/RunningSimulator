@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import WebSocket from 'ws';
 import {
-  TREADMILLS, SHOES, RACES, RACERS, MAX_TREADMILL, treadmillCost, trainPerSecond, topSpeed, prizeFor, placeAtSpeed,
+  TREADMILLS, SHOES, RACES, RACERS, MAX_TREADMILL, TREADMILL_TOP, maxTraining, treadmillCost, trainPerSecond, topSpeed, prizeFor, placeAtSpeed, START_SPEED,
 } from '../public/rules.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -96,15 +96,29 @@ describe('game', { concurrency: true, timeout: 30000 }, () => {
     assert.equal(p.state.players[0].z, 0);
   });
 
-  test('coming 1st pays the most and unlocks the next race', async (t) => {
+  test('the treadmill stops at its top speed until you upgrade it', async (t) => {
     const port = await startServer(t);
-    const p = await join(t, port, 'First', { training: 1e6 });
-    await p.startRace(0);
-    await p.run(p.x, -RACES[0].length, 80);
+    const p = await join(t, port, 'Maxed', { training: maxTraining(1) - 1, money: treadmillCost(1) });
+    await p.run(TREADMILLS[0].x, TREADMILLS[0].z, 9);
+    await sleep(1000);
+    assert.equal(p.stats.training, maxTraining(1));
+    p.send({ t: 'treadmill' });
+    await sleep(700);
+    assert.ok(p.stats.training > maxTraining(1));
+  });
+
+  test('1st place needs an upgraded treadmill, and unlocks the next race', async (t) => {
+    const port = await startServer(t);
+    const [level1, level2] = await Promise.all([1, 2].map((n) => join(t, port, `L${n}`, { treadmill: n, training: maxTraining(n) })));
+    // Level 1 claims to be faster than it can be
+    await Promise.all([[level1, 15.9], [level2, 17.9]].map(async ([p, pace]) => {
+      await p.startRace(0);
+      await p.run(p.x, -RACES[0].length, pace);
+    }));
     await sleep(200);
-    assert.deepEqual([p.result.place, p.result.prize, p.result.unlocks], [1, RACES[0].prize, true]);
-    assert.deepEqual([p.stats.money, p.stats.unlocked], [RACES[0].prize, 1]);
-    assert.ok(p.x < 100, 'back in the gym');
+    assert.deepEqual([level1.result.place, level1.stats.money, level1.stats.unlocked], [2, prizeFor(RACES[0], 2), 0]);
+    assert.deepEqual([level2.result.place, level2.stats.money, level2.stats.unlocked], [1, RACES[0].prize, 1]);
+    assert.ok(level2.x < 100, 'back in the gym');
   });
 
   test('a middle place pays less and unlocks nothing', async (t) => {
@@ -146,7 +160,12 @@ describe('game', { concurrency: true, timeout: 30000 }, () => {
       for (let place = 2; place <= 6; place++) assert.ok(prizeFor(race, place) <= prizeFor(race, place - 1));
     }
     for (let i = 1; i < SHOES.length; i++) assert.ok(topSpeed(100, i) > topSpeed(100, i - 1));
-    // The best gear can beat the Rocket after under 10 minutes on the best treadmill
-    assert.ok(topSpeed(trainPerSecond(MAX_TREADMILL) * 600, SHOES.length - 1) > speeds.at(-1));
+    for (let level = 2; level <= MAX_TREADMILL; level++) assert.ok(trainPerSecond(level) > trainPerSecond(level - 1));
+    // When you unlock a race there are slower and faster CPUs; two upgrades later you come 1st
+    RACES.forEach((race, n) => {
+      const speeds = [TREADMILL_TOP[2 * n - 1] ?? START_SPEED, TREADMILL_TOP[2 * n], TREADMILL_TOP[2 * n + 1]];
+      const places = speeds.map((speed) => placeAtSpeed(race, speed));
+      assert.ok(places[0] > places[1] && places[1] > places[2] && places[2] === 1 && places[0] < 6, `${race.name}: ${places}`);
+    });
   });
 });

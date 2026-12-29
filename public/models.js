@@ -152,12 +152,12 @@ const MODELS = {
   },
 };
 
-export function createRacer({ name, speed }) {
+export function createRacer({ name, speed }, mySpeed) {
   const { g, legs = [], wheels = [], height } = MODELS[name]();
   const root = new THREE.Group();
   root.add(g);
-  const tag = label([name, `${speed} m/s`], 0.75);
-  tag.position.y = height + 1.2;
+  const tag = label([name, `${speed} m/s`, speed > mySpeed ? 'Faster' : 'Slower'], 0.75, speed > mySpeed ? '#ffb3a8' : '#b9ffc0');
+  tag.position.y = height + 1.5;
   root.add(tag);
   return { root, legs, wheels, speed, phase: 0 };
 }

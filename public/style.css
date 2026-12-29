@@ -31,6 +31,7 @@ button:disabled { background: #5f5b6b; cursor: default; filter: none; }
 .panel input { width: 100%; padding: 13px; border: 0; border-radius: 12px; font: inherit; font-size: 18px; text-align: center; }
 #raceList button { display: block; padding: 9px 14px; text-align: left; background: #4a3a78; }
 #raceList button:disabled { background: #46424f; opacity: .7; }
+#raceList small { white-space: pre-line; }
 #raceList b { float: right; color: #7dff8a; }
 #resultPrize { font-size: 32px; font-weight: 800; color: #7dff8a; }
 #resultList { margin: 0; padding-left: 28px; text-align: left; line-height: 1.6; }

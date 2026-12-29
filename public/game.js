@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {
   GYM, TRACK, TREADMILL, TREADMILLS, RACES, PLACES, SHOES, MAX_TREADMILL,
-  topSpeed, treadmillCost, trainPerSecond, prizeFor, placeAtSpeed, onTreadmill, clampGym, clampTrack,
+  topSpeed, treadmillCost, TREADMILL_TOP, maxTraining, prizeFor, onTreadmill, clampGym, clampTrack,
 } from './rules.js';
 import { paint, box, label, discard, createRunner, createRacer, animateRacer } from './models.js';
 
@@ -131,7 +131,7 @@ function toast(text) {
 function beginRace(n, countdown) {
   endRace();
   const info = RACES[n];
-  race = { n, info, goAt: performance.now() + countdown, racers: info.racers.map(createRacer) };
+  race = { n, info, goAt: performance.now() + countdown, racers: info.racers.map((r) => createRacer(r, mySpeed())) };
   race.racers.forEach((racer, i) => {
     racer.root.position.set(TRACK.x + TRACK.lanes[i], 0, 0);
     scene.add(racer.root);
@@ -167,7 +167,7 @@ function showResult(m) {
     return li;
   }));
   $('resultUnlock').textContent = m.unlocks ? `You unlocked the ${RACES[m.race + 1].name} race!`
-    : m.place > 1 ? 'Train, upgrade or buy shoes to get a better place' : '';
+    : m.place > 1 ? 'Upgrade your treadmill and train to get a better place' : '';
   $('again').textContent = m.unlocks ? 'Next race' : 'Race again';
   $('again').onclick = () => { showPanel(null); send({ t: 'race', race: m.unlocks ? m.race + 1 : m.race }); };
   showPanel('result');
@@ -189,7 +189,10 @@ function openRaces() {
     button.disabled = n > stats.unlocked;
     prize.textContent = `1st wins $${format(info.prize)}`;
     small.textContent = button.disabled ? `Come 1st in ${RACES[n - 1].name} to unlock`
-      : `${info.racers.map((r) => r.name).join(', ')}. You'd come ${PLACES[placeAtSpeed(info, speed) - 1]}`;
+      : [['Slower', false], ['Faster', true]].map(([word, faster]) => {
+        const names = info.racers.filter((r) => (r.speed > speed) === faster).map((r) => r.name);
+        return `${word} than you: ${names.join(', ') || 'nobody'}`;
+      }).join('\n');
     button.append(info.name, prize, small);
     button.onclick = () => { showPanel(null); send({ t: 'race', race: n }); };
     return button;
@@ -266,7 +269,7 @@ function showStats() {
   const cost = treadmillCost(stats.treadmill);
   $('treadmill').disabled = maxed || stats.money < cost;
   fillButton($('treadmill'), maxed ? 'Best treadmill' : `Upgrade treadmill $${format(cost)}`,
-    maxed ? `Level ${stats.treadmill}` : `Level ${stats.treadmill} to ${stats.treadmill + 1}, train ${(trainPerSecond(2) / trainPerSecond(1)).toFixed(1)}x faster`);
+    maxed ? `Level ${stats.treadmill}` : `Top speed ${TREADMILL_TOP[stats.treadmill - 1]} to ${TREADMILL_TOP[stats.treadmill]} m/s`);
   const next = SHOES[stats.shoes + 1];
   $('shoes').disabled = !next || stats.money < next.cost;
   fillButton($('shoes'), next ? `${next.name} $${format(next.cost)}` : 'Best shoes',
@@ -297,7 +300,9 @@ function showBanner() {
       : `${PLACES[place]} place, ${Math.floor(-me.z)} of ${race.info.length}m`;
   } else {
     $('count').textContent = '';
-    $('banner').textContent = onTreadmill(me.x, me.z) ? 'Training! Stay here to get faster' : 'Step on a treadmill to train';
+    $('banner').textContent = stats.training >= maxTraining(stats.treadmill)
+      ? (stats.treadmill < MAX_TREADMILL ? 'Maxed out! Race to buy an upgrade' : 'You are at top speed!')
+      : onTreadmill(me.x, me.z) ? 'Training! Stay here to get faster' : 'Step on a treadmill to train';
   }
 }
 

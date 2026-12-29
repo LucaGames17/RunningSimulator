@@ -7,8 +7,14 @@ export const START_SPEED = 10;
 export const baseSpeed = (training) => START_SPEED + 6 * Math.log2(1 + training / 50);
 export const topSpeed = (training, shoes) => baseSpeed(training) * (1 + SHOES[shoes].boost);
 
-export const MAX_TREADMILL = 12;
-export const trainPerSecond = (level) => 4 * 1.8 ** (level - 1);
+// The fastest each treadmill level can make you, before shoes. Every race needs
+// two upgrades: the first gets you past some CPUs, the second gets you to 1st.
+export const TREADMILL_TOP = [14, 18, 23, 29, 36, 45, 56, 66, 78, 92, 108, 125];
+export const MAX_TREADMILL = TREADMILL_TOP.length;
+const trainingFor = (speed) => 50 * (2 ** ((speed - START_SPEED) / 6) - 1);
+export const maxTraining = (level) => (level < 1 ? 0 : trainingFor(TREADMILL_TOP[level - 1]));
+// Going from one level's top speed to the next takes 9 seconds at first, 42 at the end
+export const trainPerSecond = (level) => (maxTraining(level) - maxTraining(level - 1)) / (6 + 3 * level);
 export const treadmillCost = (level) => Math.round(25 * 2.1 ** (level - 1)); // from this level to the next
 
 export const SHOES = [

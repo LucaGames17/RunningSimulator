@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import {
-  SHOES, RACES, TRACK, MAX_TREADMILL, topSpeed, trainPerSecond, treadmillCost,
+  SHOES, RACES, TRACK, TREADMILL_TOP, MAX_TREADMILL, topSpeed, trainPerSecond, maxTraining, treadmillCost,
   placeAtSpeed, prizeFor, onTreadmill, clampGym, clampTrack,
 } from './public/rules.js';
 
@@ -132,7 +132,7 @@ function buyTreadmill(p) {
   p.money -= cost;
   p.treadmill++;
   sendStats(p);
-  send(p, { t: 'toast', text: `Treadmill level ${p.treadmill}! You train faster` });
+  send(p, { t: 'toast', text: `Treadmill level ${p.treadmill}! It can take you to ${TREADMILL_TOP[p.treadmill - 1]} m/s` });
 }
 
 function buyShoes(p) {
@@ -156,8 +156,9 @@ setInterval(() => {
   const round = (n) => Math.round(n * 100) / 100;
   for (const p of players.values()) {
     p.isTraining = !p.race && onTreadmill(p.x, p.z);
-    if (p.isTraining) {
-      p.training += trainPerSecond(p.treadmill) * dt;
+    const limit = maxTraining(p.treadmill);
+    if (p.isTraining && p.training < limit) {
+      p.training = Math.min(limit, p.training + trainPerSecond(p.treadmill) * dt);
       p.dirty = true;
     }
     // Everything else has finished, so stop waiting
