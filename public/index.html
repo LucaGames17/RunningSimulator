@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Running Simulator</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">{ "imports": { "three": "/vendor/three.module.js" } }</script>
+</head>
+<body>
+  <canvas id="view"></canvas>
+
+  <div id="hud" hidden>
+    <div id="stats">
+      <div id="money">$0</div>
+      <div id="speed">10.0 m/s</div>
+    </div>
+    <div id="banner"></div>
+    <div id="count" aria-live="assertive"></div>
+    <ol id="board"></ol>
+    <div id="buttons">
+      <button id="race" class="go">Race</button>
+      <button id="treadmill" class="buy"></button>
+      <button id="shoes" class="buy"></button>
+      <button id="leave" hidden>Leave race</button>
+      <button id="jump">Jump</button>
+    </div>
+    <div id="stick" hidden><div></div></div>
+  </div>
+  <div id="toasts" aria-live="polite"></div>
+
+  <div id="races" class="panel" hidden>
+    <h2>Pick a race</h2>
+    <p id="mySpeed"></p>
+    <div id="raceList"></div>
+    <button id="closeRaces">Back to the gym</button>
+  </div>
+
+  <div id="result" class="panel" hidden>
+    <h2 id="resultTitle"></h2>
+    <p id="resultPrize"></p>
+    <ol id="resultList"></ol>
+    <p id="resultUnlock"></p>
+    <button id="again" class="go">Race again</button>
+    <button id="closeResult">Back to the gym</button>
+  </div>
+
+  <form id="join" class="panel">
+    <h1>Running Simulator</h1>
+    <p>Train on your treadmill, race anything from a snail to a rocket, and spend your winnings on getting faster.</p>
+    <input id="name" maxlength="16" placeholder="Your name" aria-label="Your name" autocomplete="off">
+    <button class="go">Play</button>
+    <p class="small">Move with WASD or the arrow keys, jump with Space, drag to look around. On a phone, drag the left side to move.</p>
+  </form>
+
+  <script type="module" src="game.js"></script>
+</body>
+</html>

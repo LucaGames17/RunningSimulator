@@ -1,0 +1,45 @@
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #ffd9a8; }
+body { font-family: ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif; color: #fff; user-select: none; -webkit-user-select: none; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+#hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 2px 3px #0009; }
+#stats { position: absolute; left: 16px; top: 12px; font-size: 30px; font-weight: 800; line-height: 1.25; }
+#money { color: #7dff8a; }
+#banner { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); padding: 8px 18px; border-radius: 12px; background: #2b1d4bcc; font-size: 19px; font-weight: 700; white-space: nowrap; }
+#count { position: absolute; top: 24%; left: 0; right: 0; text-align: center; font-size: 120px; font-weight: 900; color: #ffe14d; }
+#board { position: absolute; right: 16px; top: 14px; margin: 0; padding: 10px 14px 10px 34px; min-width: 180px; border-radius: 12px; background: #2b1d4bb0; font-size: 14px; line-height: 1.6; }
+#board span, #resultList span { float: right; margin-left: 14px; color: #ffe14d; }
+#buttons { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; width: max-content; max-width: 96vw; gap: 10px; }
+button { pointer-events: auto; border: 0; border-radius: 14px; padding: 12px 18px; font: inherit; font-weight: 700; color: #fff; background: #5a4b85; cursor: pointer; }
+button small { display: block; font-size: 13px; opacity: .9; }
+button:hover { filter: brightness(1.12); }
+button:focus-visible, input:focus-visible { outline: 3px solid #ffe14d; }
+button.go { background: #e2483d; font-size: 20px; }
+button.buy { background: #1c8f47; }
+button:disabled { background: #5f5b6b; cursor: default; filter: none; }
+#jump { display: none; }
+#stick { position: absolute; width: 110px; height: 110px; margin: -55px; border-radius: 50%; background: #ffffff40; }
+#stick div { position: absolute; left: 30px; top: 30px; width: 50px; height: 50px; border-radius: 50%; background: #ffffffb0; }
+#toasts { position: fixed; top: 27%; left: 0; right: 0; text-align: center; pointer-events: none; }
+#toasts div { font-size: 26px; font-weight: 800; color: #ffe14d; text-shadow: 0 2px 4px #000c; animation: pop 2.6s forwards; }
+@keyframes pop { 0% { opacity: 0; transform: scale(.6); } 10%, 75% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+.panel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(460px, 94vw); max-height: 94vh; overflow-y: auto; padding: 22px; border-radius: 20px; background: #2b1d4bf2; text-align: center; }
+.panel h1, .panel h2 { margin: 0; }
+.panel p { margin: 8px 0 12px; }
+.panel button { width: 100%; margin-top: 8px; }
+.panel input { width: 100%; padding: 13px; border: 0; border-radius: 12px; font: inherit; font-size: 18px; text-align: center; }
+#raceList button { display: block; padding: 9px 14px; text-align: left; background: #4a3a78; }
+#raceList button:disabled { background: #46424f; opacity: .7; }
+#raceList b { float: right; color: #7dff8a; }
+#resultPrize { font-size: 32px; font-weight: 800; color: #7dff8a; }
+#resultList { margin: 0; padding-left: 28px; text-align: left; line-height: 1.6; }
+#resultList .me { color: #ffe14d; font-weight: 800; }
+.small { font-size: 13px; opacity: .8; }
+@media (pointer: coarse) { #jump { display: block; } }
+@media (max-width: 700px) {
+  #stats { font-size: 24px; }
+  #banner { top: 92px; font-size: 16px; }
+  #board { font-size: 12px; min-width: 150px; }
+  #buttons button { padding: 10px 13px; font-size: 15px; }
+}
