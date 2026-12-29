@@ -6,10 +6,10 @@ export const TRACK = { halfWidth: 15, startZ: -10, length: 2020 };
 // cost = money you spend to upgrade to it. Upgrades are bought in order.
 export const TIERS = [
   { name: 'Starter', mult: 1, cost: 0, color: 0x4aa3ff },
-  { name: 'Bronze', mult: 3, cost: 200, color: 0xd98a4b },
-  { name: 'Gold', mult: 8, cost: 1500, color: 0xffc933 },
-  { name: 'Ruby', mult: 20, cost: 10000, color: 0xff4d6d },
-  { name: 'Cosmic', mult: 60, cost: 75000, color: 0xa05bff },
+  { name: 'Bronze', mult: 3, cost: 50, color: 0xd98a4b },
+  { name: 'Gold', mult: 8, cost: 400, color: 0xffc933 },
+  { name: 'Ruby', mult: 20, cost: 3000, color: 0xff4d6d },
+  { name: 'Cosmic', mult: 60, cost: 25000, color: 0xa05bff },
 ];
 
 // The free treadmills sit in the middle, right where new players start
@@ -32,14 +32,15 @@ export const GATES = [
 // Speed track: beat the time of a rival who runs at a set speed (metres per
 // second). Beating one unlocks the next, and they can be raced again for money.
 export const SPEED_TRACK = { x: 200, halfWidth: 10, startZ: 0, backZ: 12, length: 300 };
+// New players run at 10, so they can beat the first one right away.
 export const RIVALS = [
-  { speed: 14, money: 25 },
-  { speed: 20, money: 50 },
-  { speed: 28, money: 100 },
-  { speed: 36, money: 200 },
-  { speed: 45, money: 400 },
-  { speed: 55, money: 900 },
-  { speed: 70, money: 2500 },
+  { speed: 8, money: 5 },
+  { speed: 12, money: 10 },
+  { speed: 17, money: 25 },
+  { speed: 24, money: 60 },
+  { speed: 34, money: 150 },
+  { speed: 48, money: 500 },
+  { speed: 68, money: 2000 },
   { speed: 90, money: 8000 },
 ];
 export const rivalTime = (rival) => SPEED_TRACK.length / rival.speed;
@@ -49,7 +50,7 @@ export const onSpeedTrack = (p) => p.x > 100;
 
 export const FIRST_PLACE_BONUS = 5;
 export const TRAIN_PER_SECOND = 4;
-export const MONEY_PER_WIN = 50;
+export const MONEY_PER_WIN = 10;
 
 // How fast you actually move for a given Speed stat
 export const runSpeed = (speed) => 10 + 6 * Math.log2(1 + speed / 50);
