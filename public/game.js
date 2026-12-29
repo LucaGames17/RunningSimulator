@@ -1,6 +1,6 @@
 import {
-  TRACK, FINISH_Z, RACE_LENGTH, TRAIN_BONUS, SHOES, PLACES, START_SPEED,
-  runSpeed, walkSpeed, treadmillCost, prizeFor, onTreadmill, clampMove,
+  TRACK, FINISH_Z, RACE_LENGTH, SHOES, PLACES, START_SPEED,
+  runSpeed, walkSpeed, treadmillCost, trainPerSecond, prizeFor, onTreadmill, clampMove,
 } from './rules.js';
 import { discard, createRunner, poseRunner } from './models.js';
 import { renderer, scene, camera, treadmillPaint, LEVEL_COLORS, updateScene, throwConfetti } from './scene.js';
@@ -153,7 +153,7 @@ function showStats() {
   const cost = treadmillCost(stats.treadmill);
   $('treadmill').disabled = stats.money < cost;
   fillButton($('treadmill'), `Upgrade treadmill $${format(cost)}`,
-    `Level ${stats.treadmill} to ${stats.treadmill + 1}, train ${Math.round((TRAIN_BONUS - 1) * 100)}% faster`);
+    `Level ${stats.treadmill + 1}: +${trainPerSecond(stats.treadmill + 1).toFixed(1)} m/s every second`);
   const next = SHOES[stats.shoes + 1];
   $('shoes').disabled = !next || stats.money < next.cost;
   fillButton($('shoes'), next ? `${next.name} $${format(next.cost)}` : 'Best shoes',
@@ -184,7 +184,7 @@ function showBanner() {
     const place = race.bots.filter((b) => Math.min(RACE_LENGTH + 5, b.speed * raceTime()) > dist).length;
     count = wait > 0 ? String(Math.ceil(wait)) : wait > -0.8 ? 'GO!' : '';
     text = wait > 0 ? 'Get ready!' : `${PLACES[place]} place, ${Math.floor(dist)} of ${RACE_LENGTH}m`;
-  } else text = onTreadmill(me.x, me.z) ? 'Training! Stay here to get faster' : 'Step on a treadmill to train';
+  } else text = onTreadmill(me.x, me.z) ? `Training! +${trainPerSecond(stats.treadmill).toFixed(1)} m/s every second` : 'Step on a treadmill to train';
   $('count').textContent = count;
   $('banner').textContent = text;
 }

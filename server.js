@@ -130,7 +130,7 @@ function buyTreadmill(p) {
   p.money -= cost;
   p.treadmill++;
   sendStats(p);
-  send(p, { t: 'toast', text: `Treadmill level ${p.treadmill}! You train faster now` });
+  send(p, { t: 'toast', text: `Treadmill level ${p.treadmill}! +${trainPerSecond(p.treadmill).toFixed(1)} m/s every second` });
 }
 
 function buyShoes(p) {

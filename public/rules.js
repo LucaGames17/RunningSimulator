@@ -5,9 +5,9 @@
 
 export const START_SPEED = 5;
 // There is no top speed: keep training and you keep getting faster.
-// Each treadmill level trains you 25% quicker than the one before.
-export const TRAIN_BONUS = 1.25;
-export const trainPerSecond = (level) => 0.08 * TRAIN_BONUS ** (level - 1);
+// Metres per second gained for every second on the treadmill: 0.1 per level,
+// so level 2 is twice as good as level 1.
+export const trainPerSecond = (level) => 0.1 * level;
 export const treadmillCost = (level) => Math.round(24 * 1.7 ** (level - 1)); // to the next level
 
 // Shoes only help slightly; the treadmill matters most

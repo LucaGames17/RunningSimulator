@@ -74,7 +74,7 @@ describe('game', { concurrency: true, timeout: 30000 }, () => {
     const before = [a.stats.speed, b.stats.speed];
     await sleep(2000);
     const gained = [a.stats.speed - before[0], b.stats.speed - before[1]];
-    assert.ok(gained[0] > 0.1 && gained[1] > gained[0] * 5, `gained ${gained}`);
+    assert.ok(gained[0] > 0.1 && gained[1] > gained[0] * 8, `gained ${gained}`); // level 10 is ten times as good
     assert.equal(idle.stats.speed, START_SPEED);
   });
 
