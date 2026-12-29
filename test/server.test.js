@@ -1,0 +1,118 @@
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import WebSocket from 'ws';
+import { TREADMILLS, runSpeed } from '../public/rules.js';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function startServer(t, env = {}) {
+  const child = spawn(process.execPath, ['server.js'], {
+    env: { ...process.env, PORT: '0', ...env }, stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  t.after(() => child.kill());
+  const [line] = await once(child.stdout, 'data');
+  return String(line).match(/localhost:(\d+)/)[1];
+}
+
+async function join(t, port, name, save) {
+  const ws = new WebSocket(`ws://localhost:${port}/ws`);
+  t.after(() => ws.terminate());
+  const p = { ws, x: 0, z: 0, epoch: 0, teleports: 0, stats: null, state: null, results: null };
+  ws.on('message', (raw) => {
+    const m = JSON.parse(raw);
+    if (m.t === 'welcome' || m.t === 'teleport') Object.assign(p, { x: m.x, z: m.z, epoch: m.epoch });
+    if (m.t === 'welcome') p.id = m.id;
+    if (m.t === 'teleport') p.teleports++;
+    if (m.t === 'stats') p.stats = m;
+    if (m.t === 'state') p.state = m;
+    if (m.t === 'results') p.results = m;
+  });
+  p.send = (m) => ws.send(JSON.stringify(m));
+  p.move = (x, z) => { p.x = x; p.z = z; p.send({ t: 'move', x, y: 0, z, r: 0, epoch: p.epoch }); };
+  // Walk at a legal pace
+  p.walk = async (x, z, pace = 9) => {
+    for (;;) {
+      const d = Math.hypot(x - p.x, z - p.z);
+      const step = Math.min(d, pace * 0.05);
+      if (d < 0.01) return;
+      p.move(p.x + (x - p.x) / d * step, p.z + (z - p.z) / d * step);
+      await sleep(50);
+    }
+  };
+  await once(ws, 'open');
+  p.send({ t: 'join', name, save });
+  while (!p.stats || !p.state) await sleep(10);
+  return p;
+}
+
+// Each test has its own server, so they can run side by side
+describe('server', { concurrency: true }, () => {
+
+test('serves the game but nothing outside public', async (t) => {
+  const port = await startServer(t);
+  const get = (path) => fetch(`http://localhost:${port}${path}`).then((r) => r.status);
+  assert.equal(await get('/'), 200);
+  assert.equal(await get('/game.js'), 200);
+  assert.equal(await get('/vendor/three.module.js'), 200);
+  assert.equal(await get('/..%2fserver.js'), 404);
+  assert.equal(await get('/%'), 404);
+});
+
+test('unlocked treadmills train, locked ones do not', async (t) => {
+  const port = await startServer(t);
+  const p = await join(t, port, 'Trainer');
+  const free = TREADMILLS.find((m) => m.tier === 0);
+  const locked = TREADMILLS.find((m) => m.tier === 1);
+  await p.walk(locked.x, locked.z);
+  await sleep(500);
+  assert.equal(p.stats.speed, 0);
+  await p.walk(free.x, free.z);
+  await sleep(1200);
+  assert.ok(p.stats.speed >= 3, `speed was ${p.stats.speed}`);
+});
+
+test('speed hacks and bad messages are rejected', async (t) => {
+  const port = await startServer(t);
+  const p = await join(t, port, 'Cheater');
+  p.ws.send('null');
+  p.ws.send('not json');
+  p.send({ t: 'move', x: null, y: 0, z: 5, r: 0, epoch: p.epoch });
+  p.move(40, 45);
+  await sleep(300);
+  assert.equal(p.teleports, 1);
+  const seen = p.state.players.find((o) => o.id === p.id);
+  assert.ok(Math.abs(seen.x) <= 10 && seen.z === 4);
+});
+
+test('a race opens the gate, awards wins, and returns everyone', async (t) => {
+  const port = await startServer(t, { WAIT_SECONDS: '2', RACE_SECONDS: '5' });
+  const fast = await join(t, port, 'Fast', { speed: 1000 });
+  const slow = await join(t, port, 'Slow');
+  fast.send({ t: 'goto', place: 'start' });
+  slow.send({ t: 'goto', place: 'start' });
+  await sleep(300);
+  fast.move(fast.x, -14);
+  await sleep(200);
+  assert.ok(fast.z >= -10, 'barrier should be closed before the race');
+  while (fast.state.race.phase !== 'run') await sleep(20);
+  await Promise.all([fast.walk(fast.x, -125, runSpeed(1000) * 0.9), slow.walk(slow.x, -30)]);
+  while (!fast.results) await sleep(20);
+  await sleep(400);
+  assert.equal(fast.results.top[0].name, 'Fast');
+  assert.equal(fast.stats.wins, 1 + 5);
+  assert.equal(slow.stats.wins, 0);
+  assert.ok(fast.z > 0 && slow.z > 0, 'runners return to the gym');
+});
+
+test('rebirth needs enough speed, then resets it', async (t) => {
+  const port = await startServer(t);
+  const p = await join(t, port, 'Reborn', { speed: 1500, wins: 7 });
+  p.send({ t: 'rebirth' });
+  p.send({ t: 'rebirth' });
+  await sleep(300);
+  assert.deepEqual([p.stats.speed, p.stats.wins, p.stats.rebirths], [0, 7, 1]);
+});
+
+});

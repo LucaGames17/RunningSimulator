@@ -1,0 +1,482 @@
+import * as THREE from 'three';
+import {
+  GYM, TRACK, TIERS, TIER_X, TREADMILL, TREADMILLS, GATES,
+  runSpeed, rebirthCost, gainMultiplier, treadmillAt, clampMove,
+} from './rules.js';
+
+const $ = (id) => document.getElementById(id);
+const format = (n) => (n < 10000 ? String(Math.floor(n))
+  : new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n));
+
+// ---------- Saved progress (kept in this browser) ----------
+
+const load = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
+const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode */ } };
+let stats = { speed: 0, wins: 0, rebirths: 0, ...load('running-sim-save') };
+
+// ---------- Scene ----------
+
+const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x8fd3ff);
+scene.fog = new THREE.Fog(0x8fd3ff, 120, 420);
+const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 600);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x7a9a70, 2.2));
+const sun = new THREE.DirectionalLight(0xffffff, 1.8);
+sun.position.set(30, 60, 20);
+scene.add(sun);
+
+function resize() {
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+
+const paint = (color) => new THREE.MeshLambertMaterial({ color });
+function box(w, h, d, material, x = 0, y = 0, z = 0, parent = scene) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+  mesh.position.set(x, y, z);
+  parent.add(mesh);
+  return mesh;
+}
+
+function label(lines, height, color = '#ffffff') {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 80 * lines.length;
+  const ctx = canvas.getContext('2d');
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 10;
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#14213d';
+  ctx.fillStyle = color;
+  ctx.font = 'bold 54px system-ui, sans-serif';
+  lines.forEach((line, i) => {
+    ctx.strokeText(line, 256, 40 + i * 80, 490);
+    ctx.fillText(line, 256, 40 + i * 80, 490);
+  });
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false }));
+  sprite.scale.set(height * lines.length * canvas.width / canvas.height, height * lines.length, 1);
+  return sprite;
+}
+
+function stripes(a, b) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = a;
+  ctx.fillRect(0, 0, 64, 64);
+  ctx.fillStyle = b;
+  ctx.fillRect(0, 0, 64, 12);
+  const map = new THREE.CanvasTexture(canvas);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+  return map;
+}
+
+// Ground, gym and track
+box(700, 1, TRACK.length + 900, paint(0x6cc36a), 0, -1.1, -TRACK.length / 2);
+box(GYM.maxX - GYM.minX + 4, 1, GYM.maxZ - GYM.minZ + 2, paint(0xdfe6f2), 0, -0.5, (GYM.maxZ + GYM.minZ) / 2 + 1);
+const wall = paint(0x3b5b92);
+box(GYM.maxX - GYM.minX + 6, 6, 1, wall, 0, 3, GYM.maxZ + 1.5);
+for (const side of [-1, 1]) {
+  box(1, 6, GYM.maxZ - GYM.minZ + 3, wall, side * (GYM.maxX + 1.5), 3, 19.5);
+  box(GYM.maxX - TRACK.halfWidth, 3, 1, wall, side * (GYM.maxX + TRACK.halfWidth + 1) / 2, 1.5, TRACK.startZ - 1);
+}
+
+const trackMap = stripes('#c8553d', '#d9694f');
+trackMap.repeat.set(1, TRACK.length / 10);
+const track = new THREE.Mesh(
+  new THREE.PlaneGeometry(TRACK.halfWidth * 2 + 2, TRACK.length + 10),
+  new THREE.MeshLambertMaterial({ map: trackMap }));
+track.rotation.x = -Math.PI / 2;
+track.position.set(0, -0.02, TRACK.startZ - TRACK.length / 2 - 5);
+scene.add(track);
+const white = paint(0xffffff);
+for (let i = -3; i <= 3; i++) box(0.2, 0.04, TRACK.length, white, i * 5, 0, TRACK.startZ - TRACK.length / 2);
+box(TRACK.halfWidth * 2, 0.06, 5, paint(0x35c46a), 0, 0.02, -7);
+
+const barrier = box(TRACK.halfWidth * 2, 3, 0.4,
+  new THREE.MeshLambertMaterial({ color: 0xff3b3b, transparent: true, opacity: 0.55 }), 0, 1.5, TRACK.startZ - 0.8);
+
+GATES.forEach((gate, i) => {
+  const material = paint(new THREE.Color().setHSL(i / GATES.length, 0.8, 0.55));
+  const z = TRACK.startZ - gate.at;
+  for (const side of [-1, 1]) box(1, 10, 1, material, side * 16, 5, z);
+  box(33, 1.6, 1, material, 0, 10, z);
+  const sign = label([`${gate.at}m`, `+${gate.wins} wins`], 3);
+  sign.position.set(0, 14, z);
+  scene.add(sign);
+});
+
+// Trees make your speed visible
+{
+  const count = 260;
+  const trunks = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 4, 1), paint(0x8a5a35), count);
+  const leaves = new THREE.InstancedMesh(new THREE.ConeGeometry(3.2, 8, 7), paint(0x2f9e55), count);
+  const matrix = new THREE.Matrix4();
+  for (let i = 0; i < count; i++) {
+    const x = (i % 2 ? 1 : -1) * (22 + Math.random() * 40);
+    const z = -25 - (i / count) * TRACK.length;
+    trunks.setMatrixAt(i, matrix.makeTranslation(x, 1.4, z));
+    leaves.setMatrixAt(i, matrix.makeTranslation(x, 7, z));
+  }
+  trunks.frustumCulled = leaves.frustumCulled = false;
+  scene.add(trunks, leaves);
+}
+
+// Treadmills
+const belts = TIERS.map((tier) => {
+  const map = stripes('#262b36', '#4a5265');
+  map.repeat.set(1, 4);
+  return { map, material: new THREE.MeshLambertMaterial({ map }), tier };
+});
+for (const mill of TREADMILLS) {
+  const tier = TIERS[mill.tier];
+  const material = paint(tier.color);
+  const group = new THREE.Group();
+  group.position.set(mill.x, 0, mill.z);
+  scene.add(group);
+  box(TREADMILL.width, 0.3, TREADMILL.depth, material, 0, 0.1, 0, group);
+  const belt = new THREE.Mesh(new THREE.PlaneGeometry(TREADMILL.width - 1.4, TREADMILL.depth - 0.4), belts[mill.tier].material);
+  belt.rotation.x = -Math.PI / 2;
+  belt.position.y = 0.27;
+  group.add(belt);
+  for (const side of [-1, 1]) box(0.3, 3, 0.3, material, side * 2.7, 1.6, -3.2, group);
+  box(TREADMILL.width, 1, 0.4, material, 0, 3.2, -3.2, group);
+}
+TIERS.forEach((tier, i) => {
+  const sign = label([`${tier.name} x${tier.mult}`, tier.wins ? `${tier.wins} wins` : 'Free'], 1.7);
+  sign.position.set(TIER_X[i], 7, 8);
+  scene.add(sign);
+});
+
+// ---------- Runners ----------
+
+const runners = new Map();
+
+function createRunner(id, name) {
+  const root = new THREE.Group();
+  const shirt = paint(new THREE.Color().setHSL((id * 0.381) % 1, 0.75, 0.52));
+  const skin = paint(0xffd2a6);
+  const shorts = paint(0x27324d);
+  box(1.2, 1.3, 0.7, shirt, 0, 1.95, 0, root);
+  box(0.85, 0.85, 0.85, skin, 0, 3.05, 0, root);
+  const eyes = paint(0x222222);
+  for (const side of [-1, 1]) box(0.12, 0.2, 0.05, eyes, side * 0.2, 3.1, -0.44, root);
+  const limb = (x, y, material, length) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(x, y, 0);
+    box(0.4, length, 0.45, material, 0, -length / 2, 0, pivot);
+    root.add(pivot);
+    return pivot;
+  };
+  const runner = {
+    root, phase: 0, x: 0, y: 0, z: 0, r: 0, target: null,
+    legs: [limb(-0.32, 1.3, shorts, 1.3), limb(0.32, 1.3, shorts, 1.3)],
+    arms: [limb(-0.82, 2.5, skin, 1.1), limb(0.82, 2.5, skin, 1.1)],
+  };
+  const tag = label([name], 0.9);
+  tag.position.y = 4.4;
+  root.add(tag);
+  scene.add(root);
+  return runner;
+}
+
+function removeRunner(id) {
+  const runner = runners.get(id);
+  scene.remove(runner.root);
+  runner.root.traverse((o) => {
+    if (o.isMesh) o.geometry.dispose();
+    o.material?.map?.dispose();
+    o.material?.dispose();
+  });
+  runners.delete(id);
+}
+
+function poseRunner(runner, pace, dt) {
+  const floor = treadmillAt(runner.x, runner.z) ? 0.27 : 0;
+  runner.root.position.set(runner.x, runner.y + floor, runner.z);
+  runner.root.rotation.y = runner.r;
+  runner.phase += dt * Math.min(26, 6 + pace * 0.35);
+  const swing = pace > 0.5 ? Math.sin(runner.phase) * Math.min(1.1, 0.5 + pace * 0.02) : 0;
+  runner.legs[0].rotation.x = runner.arms[1].rotation.x = swing;
+  runner.legs[1].rotation.x = runner.arms[0].rotation.x = -swing;
+}
+
+// ---------- Connection ----------
+
+let ws;
+let myId = null;
+let epoch = 0;
+let playerName = '';
+let race = { phase: 'wait', endsAt: 0 };
+let full = false;
+const me = { x: 0, y: 0, z: 4, r: 0, vy: 0, pace: 0 };
+
+const send = (msg) => { if (ws?.readyState === 1) ws.send(JSON.stringify(msg)); };
+
+function toast(text) {
+  const el = document.createElement('div');
+  el.textContent = text;
+  $('toasts').append(el);
+  setTimeout(() => el.remove(), 2600);
+}
+
+function connect() {
+  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+  ws.onopen = () => send({ t: 'join', name: playerName, save: stats });
+  ws.onmessage = (event) => handle(JSON.parse(event.data));
+  ws.onclose = () => {
+    myId = null;
+    for (const id of [...runners.keys()]) removeRunner(id);
+    $('race').textContent = full ? 'Server is full, retrying...' : 'Connecting...';
+    full = false;
+    setTimeout(connect, 2000);
+  };
+}
+
+function handle(m) {
+  if (m.t === 'welcome') {
+    myId = m.id;
+    epoch = m.epoch;
+    Object.assign(me, { x: m.x, y: 0, z: m.z, vy: 0 });
+  } else if (m.t === 'teleport') {
+    epoch = m.epoch;
+    me.x = m.x;
+    me.z = m.z;
+  } else if (m.t === 'stats') {
+    stats = { speed: m.speed, wins: m.wins, rebirths: m.rebirths };
+    store('running-sim-save', stats);
+    showStats();
+  } else if (m.t === 'toast') toast(m.text);
+  else if (m.t === 'full') full = true;
+  else if (m.t === 'results') {
+    const [first] = m.top;
+    toast(`${first.name} ran the furthest: ${first.dist}m${m.bonus ? ` (+${m.bonus} wins)` : ''}`);
+  } else if (m.t === 'state') {
+    race = { phase: m.race.phase, endsAt: performance.now() + m.race.left };
+    const seen = new Set();
+    for (const p of m.players) {
+      seen.add(p.id);
+      let runner = runners.get(p.id);
+      if (!runner) {
+        runner = createRunner(p.id, p.name);
+        Object.assign(runner, { x: p.x, y: p.y, z: p.z, r: p.r });
+        runners.set(p.id, runner);
+      }
+      runner.target = p;
+    }
+    for (const id of [...runners.keys()]) if (!seen.has(id)) removeRunner(id);
+    showBoard(m.players);
+  }
+}
+
+// ---------- HUD ----------
+
+function showStats() {
+  $('speed').textContent = format(stats.speed);
+  $('wins').textContent = format(stats.wins);
+  $('rebirths').textContent = stats.rebirths;
+  const cost = rebirthCost(stats.rebirths);
+  $('rebirth').disabled = stats.speed < cost;
+  $('rebirth').textContent = `Rebirth (${format(cost)} speed)`;
+  $('rebirth').title = `Resets speed. Training becomes x${gainMultiplier(stats.rebirths + 1)}.`;
+}
+
+let boardAt = 0;
+function showBoard(list) {
+  if (performance.now() - boardAt < 500) return;
+  boardAt = performance.now();
+  const rows = [...list].sort((a, b) => b.wins - a.wins || b.speed - a.speed).slice(0, 8).map((p) => {
+    const li = document.createElement('li');
+    const score = document.createElement('span');
+    score.textContent = `${format(p.wins)} wins`;
+    li.append(p.name, score);
+    return li;
+  });
+  $('board').replaceChildren(...rows);
+}
+
+function showRace() {
+  const left = Math.max(0, Math.ceil((race.endsAt - performance.now()) / 1000));
+  const running = race.phase === 'run';
+  $('race').className = running ? 'go' : '';
+  const dist = Math.floor(TRACK.startZ - me.z);
+  $('race').textContent = running
+    ? (dist > 0 ? `${dist}m - ${left}s left` : `GO! Race is open - ${left}s left`)
+    : `Next race in ${left}s`;
+  barrier.visible = !running;
+
+  const mill = treadmillAt(me.x, me.z);
+  let hint = '';
+  if (mill) {
+    const tier = TIERS[mill.tier];
+    hint = stats.wins >= tier.wins
+      ? `Training x${tier.mult * gainMultiplier(stats.rebirths)}`
+      : `${tier.name} needs ${tier.wins} wins (you have ${format(stats.wins)})`;
+  } else if (me.z > TRACK.startZ) {
+    if (running) hint = 'Run down the red track! Each gate gives wins';
+    else hint = me.z < -4 ? 'Get ready, the barrier drops when the timer hits 0' : 'Stand on a treadmill to train';
+  }
+  $('hint').textContent = hint;
+  $('hint').hidden = !hint;
+}
+
+// ---------- Input ----------
+
+const keys = new Set();
+const typing = () => !$('join').hidden;
+const jump = () => { if (me.y === 0) me.vy = 13; };
+addEventListener('keydown', (e) => {
+  if (typing()) return;
+  if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+  if (e.code === 'Space') jump();
+  keys.add(e.code);
+});
+addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+
+let yaw = 0;
+let pitch = 0.32;
+const stick = { id: null, x0: 0, y0: 0, x: 0, y: 0 };
+const look = { id: null, x: 0, y: 0 };
+const view = $('view');
+view.addEventListener('pointerdown', (e) => {
+  view.setPointerCapture(e.pointerId);
+  if (e.pointerType === 'touch' && e.clientX < innerWidth / 2 && stick.id === null) {
+    Object.assign(stick, { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 });
+    $('stick').hidden = false;
+    $('stick').style.left = `${e.clientX}px`;
+    $('stick').style.top = `${e.clientY}px`;
+    $('stick').firstElementChild.style.transform = '';
+  } else if (look.id === null) Object.assign(look, { id: e.pointerId, x: e.clientX, y: e.clientY });
+});
+view.addEventListener('pointermove', (e) => {
+  if (e.pointerId === stick.id) {
+    const dx = e.clientX - stick.x0;
+    const dy = e.clientY - stick.y0;
+    const scale = 1 / Math.max(50, Math.hypot(dx, dy));
+    stick.x = dx * scale;
+    stick.y = dy * scale;
+    $('stick').firstElementChild.style.transform = `translate(${stick.x * 45}px, ${stick.y * 45}px)`;
+  } else if (e.pointerId === look.id) {
+    yaw -= (e.clientX - look.x) * 0.005;
+    pitch = Math.min(1.2, Math.max(0.08, pitch + (e.clientY - look.y) * 0.004));
+    look.x = e.clientX;
+    look.y = e.clientY;
+  }
+});
+const release = (e) => {
+  if (e.pointerId === stick.id) {
+    Object.assign(stick, { id: null, x: 0, y: 0 });
+    $('stick').hidden = true;
+  } else if (e.pointerId === look.id) look.id = null;
+};
+view.addEventListener('pointerup', release);
+view.addEventListener('pointercancel', release);
+
+const button = (id, action) => $(id).addEventListener('click', (e) => {
+  action();
+  e.currentTarget.blur(); // so Space jumps instead of pressing the button again
+});
+const faceTrack = (place) => { yaw = 0; me.r = 0; send({ t: 'goto', place }); };
+button('toGym', () => { faceTrack('gym'); yaw = Math.PI; });
+button('toStart', () => faceTrack('start'));
+button('rebirth', () => send({ t: 'rebirth' }));
+button('jump', jump);
+
+const savedName = load('running-sim-name');
+if (typeof savedName === 'string') $('name').value = savedName;
+$('join').addEventListener('submit', (e) => {
+  e.preventDefault();
+  playerName = $('name').value.trim();
+  store('running-sim-name', playerName);
+  $('name').blur();
+  $('join').hidden = true;
+  $('hud').hidden = false;
+  yaw = Math.PI; // face the treadmills
+  showStats();
+  connect();
+});
+
+// ---------- Main loop ----------
+
+function moveMe(dt) {
+  const held = (...codes) => codes.some((c) => keys.has(c));
+  let ix = held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft') + stick.x;
+  let iz = held('KeyS', 'ArrowDown') - held('KeyW', 'ArrowUp') + stick.y;
+  const size = Math.hypot(ix, iz);
+  if (size > 1) { ix /= size; iz /= size; }
+  me.pace = 0;
+  if (size > 0.1) {
+    const top = runSpeed(stats.speed);
+    const pace = me.z < 0 ? top : Math.min(top, 22); // full speed would be uncontrollable indoors
+    const dx = (ix * Math.cos(yaw) + iz * Math.sin(yaw)) * pace * dt;
+    const dz = (-ix * Math.sin(yaw) + iz * Math.cos(yaw)) * pace * dt;
+    const to = clampMove(me, me.x + dx, me.z + dz, race.phase === 'run');
+    me.x = to.x;
+    me.z = to.z;
+    me.r = Math.atan2(-dx, -dz);
+    me.pace = pace * Math.min(1, size);
+  }
+  me.vy -= 35 * dt;
+  me.y = Math.max(0, me.y + me.vy * dt);
+  if (me.y === 0) me.vy = 0;
+}
+
+let lastFrame = performance.now();
+let sentAt = 0;
+renderer.setAnimationLoop((now) => {
+  const dt = Math.min(0.1, Math.max(0, (now - lastFrame) / 1000));
+  lastFrame = now;
+  if (myId !== null) {
+    moveMe(dt);
+    if (now - sentAt > 60) {
+      sentAt = now;
+      send({ t: 'move', x: me.x, y: me.y, z: me.z, r: me.r, epoch });
+    }
+    showRace();
+  }
+
+  for (const [id, runner] of runners) {
+    const target = runner.target;
+    let pace;
+    if (id === myId) {
+      Object.assign(runner, { x: me.x, y: me.y, z: me.z, r: me.r });
+      pace = me.pace;
+      if (target.training && !pace) runner.r = me.r = 0;
+    } else {
+      const ease = 1 - Math.exp(-12 * dt);
+      const dx = target.x - runner.x;
+      const dz = target.z - runner.z;
+      pace = Math.hypot(dx, dz) * 12;
+      const jumped = Math.hypot(dx, dz) > 60;
+      runner.x += dx * (jumped ? 1 : ease);
+      runner.z += dz * (jumped ? 1 : ease);
+      runner.y += (target.y - runner.y) * ease;
+      const turn = target.training && pace < 1 ? 0 : target.r;
+      runner.r += Math.atan2(Math.sin(turn - runner.r), Math.cos(turn - runner.r)) * ease;
+    }
+    if (target.training) pace = Math.max(pace, runSpeed(target.speed));
+    poseRunner(runner, pace, dt);
+  }
+  for (const belt of belts) belt.map.offset.y = (belt.map.offset.y + dt * (1 + belt.tier.mult ** 0.4)) % 1;
+
+  const distance = 13;
+  camera.position.set(
+    me.x + Math.sin(yaw) * Math.cos(pitch) * distance,
+    2.5 + me.y * 0.5 + Math.sin(pitch) * distance,
+    me.z + Math.cos(yaw) * Math.cos(pitch) * distance);
+  camera.lookAt(me.x, 2.8 + me.y * 0.5, me.z);
+  const fov = 65 + Math.min(30, Math.max(0, me.pace - 15) * 0.35);
+  camera.fov += (fov - camera.fov) * (1 - Math.exp(-5 * dt));
+  camera.updateProjectionMatrix();
+  renderer.render(scene, camera);
+});
