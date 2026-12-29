@@ -9,20 +9,20 @@
 //   train = multiplies what the treadmill gives you there
 //   prize = money for coming 1st
 export const WORLDS = [
-  { name: 'Stadium', speed: 0, bots: 15, train: 1, prize: 10 },
-  { name: 'Beach', speed: 25, bots: 33, train: 1.5, prize: 40 },
-  { name: 'Snow', speed: 60, bots: 79, train: 2, prize: 150 },
-  { name: 'Volcano', speed: 120, bots: 158, train: 3, prize: 500 },
-  { name: 'Space', speed: 250, bots: 329, train: 5, prize: 2000 },
+  { name: 'Stadium', speed: 0, bots: 18, train: 1, prize: 10 },
+  { name: 'Beach', speed: 25, bots: 45, train: 1.5, prize: 40 },
+  { name: 'Snow', speed: 60, bots: 105, train: 2, prize: 150 },
+  { name: 'Volcano', speed: 120, bots: 210, train: 3, prize: 500 },
+  { name: 'Space', speed: 250, bots: 440, train: 5, prize: 2000 },
 ];
 
 // ---------- Getting faster ----------
 
 export const START_SPEED = 5;
 // There is no top speed: keep training and you keep getting faster.
-// Metres per second gained for every second on the treadmill: 0.1 per level,
+// Metres per second gained for every second on the treadmill: 0.06 per level,
 // so level 2 is twice as good as level 1.
-export const trainPerSecond = (level, world = 0) => 0.1 * level * WORLDS[world].train;
+export const trainPerSecond = (level, world = 0) => 0.06 * level * WORLDS[world].train;
 export const treadmillCost = (level) => Math.round(24 * 1.7 ** (level - 1)); // to the next level
 
 // Shoes only help slightly; the treadmill matters most

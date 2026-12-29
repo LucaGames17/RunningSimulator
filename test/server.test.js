@@ -74,7 +74,7 @@ describe('game', { concurrency: true, timeout: 30000 }, () => {
     const before = [a.stats.speed, b.stats.speed];
     await sleep(2000);
     const gained = [a.stats.speed - before[0], b.stats.speed - before[1]];
-    assert.ok(gained[0] > 0.1 && gained[1] > gained[0] * 8, `gained ${gained}`); // level 10 is ten times as good
+    assert.ok(gained[0] > 0.06 && gained[1] > gained[0] * 8, `gained ${gained}`); // level 10 is ten times as good
     assert.equal(idle.stats.speed, START_SPEED);
   });
 
@@ -131,7 +131,7 @@ describe('game', { concurrency: true, timeout: 30000 }, () => {
   });
 
   test('racing still works at a huge speed', async (t) => {
-    const p = await race(t, { speed: 400, world: 4 }, 400);
+    const p = await race(t, { speed: 600, world: 4 }, 600);
     assert.equal(p.result.place, 1);
     assert.equal(p.teleports, 2, 'only to the start line and back');
   });
@@ -162,8 +162,8 @@ describe('game', { concurrency: true, timeout: 30000 }, () => {
     await fast.run(TREADMILLS[0].x, TREADMILLS[0].z, 8);
     const before = fast.stats.speed;
     await sleep(2000);
-    const gained = fast.stats.speed - before; // about 3 in the Beach, 2 in the Stadium
-    assert.ok(gained > 2.5 && gained < 3.5, `gained ${gained}`);
+    const gained = fast.stats.speed - before; // about 1.8 in the Beach, 1.2 in the Stadium
+    assert.ok(gained > 1.5 && gained < 2.1, `gained ${gained}`);
   });
 
   test('every bot in a world is faster than the speed that unlocks it', () => {
