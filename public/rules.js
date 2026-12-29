@@ -16,13 +16,20 @@ export const WORLDS = [
   { name: 'Space', speed: 250, bots: 660, train: 5, prize: 2000 },
 ];
 
+// ---------- Rebirths ----------
+
+// Start again from nothing, but train faster and win more forever.
+// Each rebirth adds another 50%, and needs twice the speed of the one before.
+export const rebirthBonus = (rebirths) => 1 + 0.5 * rebirths;
+export const rebirthSpeed = (rebirths) => 50 * 2 ** rebirths; // to do the next one
+
 // ---------- Getting faster ----------
 
 export const START_SPEED = 5;
 // There is no top speed: keep training and you keep getting faster.
 // Metres per second gained for every second on the treadmill: 0.06 per level,
 // so level 2 is twice as good as level 1.
-export const trainPerSecond = (level, world = 0) => 0.06 * level * WORLDS[world].train;
+export const trainPerSecond = (level, world = 0, rebirths = 0) => 0.06 * level * WORLDS[world].train * rebirthBonus(rebirths);
 export const treadmillCost = (level) => Math.round(24 * 1.7 ** (level - 1)); // to the next level
 
 // Shoes only help slightly; the treadmill matters most
@@ -52,7 +59,8 @@ export const botsFor = (world) => BOT_PACE.map((pace, i) => ({
 
 export const PLACES = ['1st', '2nd', '3rd', '4th', '5th', '6th'];
 const PLACE_SHARE = [1, 0.6, 0.4, 0.25, 0.15, 0.1];
-export const prizeFor = (place, world) => Math.round(WORLDS[world].prize * PLACE_SHARE[place - 1]);
+export const prizeFor = (place, world, rebirths = 0) => Math.round(
+  Math.round(WORLDS[world].prize * PLACE_SHARE[place - 1]) * rebirthBonus(rebirths));
 export const placeAtSpeed = (bots, speed) => 1 + bots.filter((b) => b.speed > speed).length;
 
 // ---------- The world (the track runs towards -z) ----------

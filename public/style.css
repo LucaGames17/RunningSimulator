@@ -55,3 +55,8 @@ button:disabled { background: #5f5b6b; cursor: default; filter: none; }
 #worldList button { display: block; padding: 11px 16px; text-align: left; font-size: 18px; }
 #worldList button:disabled { filter: grayscale(.75) brightness(.7); }
 #worldList b { float: right; font-size: 14px; }
+#rebirth, #doRebirth { background-color: #d9402f; }
+#rebirth.ready { background-color: #d98a00; animation: ready 1.2s infinite alternate; }
+@keyframes ready { to { filter: brightness(1.25); } }
+#doRebirth:disabled { background-color: #5f5b6b; }
+#rebirthGain { font-size: 20px; font-weight: 800; color: #ffe14d; }

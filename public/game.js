@@ -1,6 +1,6 @@
 import {
   WORLDS, TRACK, FINISH_Z, RACE_LENGTH, SHOES, PLACES, START_SPEED,
-  runSpeed, walkSpeed, treadmillCost, trainPerSecond, botsFor, prizeFor, onTreadmill, clampMove,
+  runSpeed, walkSpeed, treadmillCost, trainPerSecond, botsFor, prizeFor, rebirthBonus, rebirthSpeed, onTreadmill, clampMove,
 } from './rules.js';
 import { discard, createRunner, poseRunner } from './models.js';
 import { renderer, scene, camera, treadmillPaint, LEVEL_COLORS, updateScene, throwConfetti, showWorld, WORLD_COLORS } from './scene.js';
@@ -13,7 +13,7 @@ const format = (n) => (n < 10000 ? String(Math.floor(n)) : n >= 1e15 ? n.toExpon
 
 const load = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
 const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode */ } };
-let stats = { speed: START_SPEED, money: 0, treadmill: 1, shoes: 0, world: 0, ...load('runner3-save') };
+let stats = { speed: START_SPEED, money: 0, treadmill: 1, shoes: 0, world: 0, rebirths: 0, ...load('runner3-save') };
 const mySpeed = () => runSpeed(stats.speed, stats.shoes);
 
 // ---------- State ----------
@@ -42,6 +42,7 @@ function toast(text) {
 function beginRace({ bots, countdown }) {
   endRace();
   $('worldPanel').hidden = true;
+  $('rebirthPanel').hidden = true;
   race = {
     goAt: performance.now() + countdown,
     bots: bots.map(({ name, speed }, i) => {
@@ -73,7 +74,7 @@ function showResult(m) {
     const li = document.createElement('li');
     li.className = row.me ? 'me' : '';
     const right = document.createElement('span');
-    right.textContent = `${row.seconds === null ? 'Not finished' : `${row.seconds.toFixed(2)}s`}  $${format(prizeFor(i + 1, m.world))}`;
+    right.textContent = `${row.seconds === null ? 'Not finished' : `${row.seconds.toFixed(2)}s`}  $${format(prizeFor(i + 1, m.world, stats.rebirths))}`;
     li.append(row.name, right);
     return li;
   }));
@@ -117,6 +118,11 @@ function handle(m) {
   } else if (m.t === 'race') beginRace(m);
   else if (m.t === 'result') showResult(m);
   else if (m.t === 'toast') toast(m.text);
+  else if (m.t === 'reborn') {
+    yaw = 0;
+    toast(`Reborn! Training and prizes x${m.bonus}`);
+    throwConfetti(me.x, me.z);
+  }
   else if (m.t === 'full') full = true;
   else if (m.t === 'state') {
     const seen = new Set();
@@ -145,7 +151,7 @@ function fillButton(button, title, detail) {
   button.replaceChildren(title, small);
 }
 
-const gain = (level) => Number(trainPerSecond(level, stats.world).toFixed(2));
+const gain = (level) => Number(trainPerSecond(level, stats.world, stats.rebirths).toFixed(2));
 
 let unlockedBefore = null;
 function showWorlds() {
@@ -169,7 +175,7 @@ function openWorlds() {
     right.textContent = locked ? `Reach ${world.speed} m/s` : n === stats.world ? 'You are here' : 'Go';
     const bots = botsFor(n);
     fillButton(button, world.name, `Bots run ${Math.floor(bots[0].speed)} to ${Math.ceil(bots[4].speed)} m/s, `
-      + `1st wins $${format(prizeFor(1, n))}, training x${world.train}`);
+      + `1st wins $${format(prizeFor(1, n, stats.rebirths))}, training x${world.train}`);
     button.prepend(right);
     button.onclick = () => { $('worldPanel').hidden = true; yaw = 0; send({ t: 'world', world: n }); };
     return button;
@@ -177,11 +183,24 @@ function openWorlds() {
   $('worldPanel').hidden = false;
 }
 
+const canRebirth = () => mySpeed() >= rebirthSpeed(stats.rebirths);
+function openRebirth() {
+  keys.clear();
+  const need = rebirthSpeed(stats.rebirths);
+  $('rebirthGain').textContent = `Training and prizes x${rebirthBonus(stats.rebirths + 1)} forever (now x${rebirthBonus(stats.rebirths)})`;
+  $('rebirthNeed').textContent = canRebirth() ? 'You are fast enough!' : `Reach ${format(need)} m/s first. You run ${mySpeed().toFixed(1)} m/s.`;
+  $('doRebirth').disabled = !canRebirth();
+  $('rebirthPanel').hidden = false;
+}
+
 function showStats() {
   showWorlds();
+  $('rebirth').classList.toggle('ready', canRebirth());
+  fillButton($('rebirth'), stats.rebirths ? `Rebirth (${stats.rebirths} so far)` : 'Rebirth',
+    canRebirth() ? 'Ready!' : `At ${format(rebirthSpeed(stats.rebirths))} m/s`);
   $('money').textContent = `$${format(stats.money)}`;
   $('speed').textContent = `${mySpeed().toFixed(1)} m/s`;
-  $('prize').textContent = `${WORLDS[stats.world].name}, 1st wins $${format(prizeFor(1, stats.world))}`;
+  $('prize').textContent = `${WORLDS[stats.world].name}, 1st wins $${format(prizeFor(1, stats.world, stats.rebirths))}`;
   treadmillPaint.color.set(LEVEL_COLORS[(stats.treadmill - 1) % LEVEL_COLORS.length]);
   const cost = treadmillCost(stats.treadmill);
   $('treadmill').disabled = stats.money < cost;
@@ -201,13 +220,13 @@ function showBoard(list) {
     const li = document.createElement('li');
     const right = document.createElement('span');
     right.textContent = `${p.speed.toFixed(1)} m/s`;
-    li.append(p.name, right);
+    li.append(p.rebirths ? `★${p.rebirths} ${p.name}` : p.name, right);
     return li;
   }));
 }
 
 function showBanner() {
-  for (const id of ['treadmill', 'shoes', 'worlds']) $(id).hidden = Boolean(race);
+  for (const id of ['treadmill', 'shoes', 'worlds', 'rebirth']) $(id).hidden = Boolean(race);
   $('leave').hidden = !race;
   let text;
   let count = '';
@@ -225,7 +244,7 @@ function showBanner() {
 // ---------- Input ----------
 
 const keys = new Set();
-const busy = () => !$('join').hidden || !$('result').hidden || !$('worldPanel').hidden;
+const busy = () => !$('join').hidden || !$('result').hidden || !$('worldPanel').hidden || !$('rebirthPanel').hidden;
 const jump = () => { if (me.y === 0) me.vy = 13; };
 addEventListener('keydown', (e) => {
   if (busy()) return;
@@ -279,6 +298,9 @@ const button = (id, action) => $(id).addEventListener('click', (e) => {
 });
 button('closeResult', () => { $('result').hidden = true; });
 button('worlds', openWorlds);
+button('rebirth', openRebirth);
+button('closeRebirth', () => { $('rebirthPanel').hidden = true; });
+button('doRebirth', () => { $('rebirthPanel').hidden = true; send({ t: 'rebirth' }); });
 button('closeWorlds', () => { $('worldPanel').hidden = true; });
 button('treadmill', () => send({ t: 'treadmill' }));
 button('shoes', () => send({ t: 'shoes' }));

@@ -6,7 +6,7 @@ import { WebSocketServer } from 'ws';
 import {
   SHOES, WORLDS, START_SPEED, SAFETY_CAP, RACE_LENGTH, TRACK, FINISH_Z,
   runSpeed, walkSpeed, trainPerSecond, treadmillCost,
-  botsFor, placeAtSpeed, prizeFor, onTreadmill, onRacePad, clampMove,
+  rebirthBonus, rebirthSpeed, botsFor, placeAtSpeed, prizeFor, onTreadmill, onRacePad, clampMove,
 } from './public/rules.js';
 
 const PORT = process.env.PORT || 3000;
@@ -57,7 +57,7 @@ function sendStats(p) {
   p.dirty = false;
   send(p, {
     t: 'stats', speed: p.speed, money: p.money,
-    treadmill: p.treadmill, shoes: p.shoes, world: p.world,
+    treadmill: p.treadmill, shoes: p.shoes, world: p.world, rebirths: p.rebirths,
   });
 }
 
@@ -116,7 +116,7 @@ function finishRace(p, now) {
   const finished = p.z <= FINISH_Z;
   const speed = Math.min(speedOf(p), RACE_LENGTH / raceSeconds(p, now));
   const place = finished ? placeAtSpeed(bots, speed) : bots.length + 1;
-  const prize = prizeFor(place, p.world);
+  const prize = prizeFor(place, p.world, p.rebirths);
   p.money += prize;
   sendStats(p);
   backToGym(p);
@@ -132,6 +132,16 @@ function visitWorld(p, n) {
   teleport(p, (Math.random() - 0.5) * 6, 22);
 }
 
+// ---------- Rebirths ----------
+
+function rebirth(p) {
+  if (p.bots || p.rebirths >= SAFETY_CAP || speedOf(p) < rebirthSpeed(p.rebirths)) return;
+  Object.assign(p, { speed: START_SPEED, money: 0, treadmill: 1, shoes: 0, world: 0, rebirths: p.rebirths + 1 });
+  sendStats(p);
+  teleport(p, (Math.random() - 0.5) * 6, 22);
+  send(p, { t: 'reborn', bonus: rebirthBonus(p.rebirths) });
+}
+
 // ---------- Shop ----------
 
 function buyTreadmill(p) {
@@ -140,7 +150,7 @@ function buyTreadmill(p) {
   p.money -= cost;
   p.treadmill++;
   sendStats(p);
-  send(p, { t: 'toast', text: `Treadmill level ${p.treadmill}! +${Number(trainPerSecond(p.treadmill, p.world).toFixed(2))} m/s every second` });
+  send(p, { t: 'toast', text: `Treadmill level ${p.treadmill}! +${Number(trainPerSecond(p.treadmill, p.world, p.rebirths).toFixed(2))} m/s every second` });
 }
 
 function buyShoes(p) {
@@ -165,7 +175,7 @@ setInterval(() => {
   for (const p of players.values()) {
     p.isTraining = !p.bots && onTreadmill(p.x, p.z);
     if (p.isTraining) {
-      p.speed += trainPerSecond(p.treadmill, p.world) * dt;
+      p.speed += trainPerSecond(p.treadmill, p.world, p.rebirths) * dt;
       p.dirty = true;
     }
     // Everyone has had time to finish, so stop waiting
@@ -176,7 +186,7 @@ setInterval(() => {
     t: 'state',
     players: [...players.values()].map((p) => ({
       id: p.id, name: p.name, x: round(p.x), y: round(p.y), z: round(p.z), r: round(p.r),
-      speed: round(speedOf(p)), shoes: p.shoes, isTraining: p.isTraining, world: p.world,
+      speed: round(speedOf(p)), shoes: p.shoes, isTraining: p.isTraining, world: p.world, rebirths: p.rebirths,
     })),
   });
   for (const p of players.values()) if (p.ws.readyState === 1) p.ws.send(text);
@@ -204,6 +214,7 @@ function join(ws, m) {
     treadmill: savedInt(save.treadmill, 1, SAFETY_CAP),
     shoes: savedInt(save.shoes, 0, SHOES.length - 1),
     world: savedInt(save.world, 0, WORLDS.length - 1),
+    rebirths: savedInt(save.rebirths, 0, SAFETY_CAP),
     bots: null, goAt: 0, lag: 0, pingAt: 0,
     epoch: 0, allowance: 5, movedAt: Date.now(), isTraining: false, dirty: false,
   };
@@ -236,6 +247,7 @@ wss.on('connection', (ws) => {
       if (m.t === 'join') player = join(ws, m);
     } else if (m.t === 'move') move(player, m);
     else if (m.t === 'world') visitWorld(player, m.world);
+    else if (m.t === 'rebirth') rebirth(player);
     else if (m.t === 'leave') { if (player.bots) backToGym(player); }
     else if (m.t === 'treadmill') buyTreadmill(player);
     else if (m.t === 'shoes') buyShoes(player);
