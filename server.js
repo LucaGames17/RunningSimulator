@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import {
-  SHOES, START_SPEED, SAFETY_CAP, RACE_LENGTH, TRACK, FINISH_Z,
+  SHOES, WORLDS, START_SPEED, SAFETY_CAP, RACE_LENGTH, TRACK, FINISH_Z,
   runSpeed, walkSpeed, trainPerSecond, treadmillCost,
   botsFor, placeAtSpeed, prizeFor, onTreadmill, onRacePad, clampMove,
 } from './public/rules.js';
@@ -57,7 +57,7 @@ function sendStats(p) {
   p.dirty = false;
   send(p, {
     t: 'stats', speed: p.speed, money: p.money,
-    treadmill: p.treadmill, shoes: p.shoes, round: p.round,
+    treadmill: p.treadmill, shoes: p.shoes, round: p.round, world: p.world,
   });
 }
 
@@ -96,7 +96,7 @@ function move(p, m) {
 // ---------- The race ----------
 
 function startRace(p) {
-  p.bots = botsFor(p.round);
+  p.bots = botsFor(p.round, p.world);
   teleport(p, TRACK.playerLane, TRACK.startZ);
   p.goAt = Date.now() + COUNTDOWN_MS;
   p.movedAt = p.goAt;
@@ -113,13 +113,22 @@ function finishRace(p, now) {
   const finished = p.z <= FINISH_Z;
   const speed = Math.min(speedOf(p), RACE_LENGTH / raceSeconds(p, now));
   const place = finished ? placeAtSpeed(bots, speed) : bots.length + 1;
-  const prize = prizeFor(round, place);
+  const prize = prizeFor(round, place, p.world);
   p.money += prize;
   const nextRound = place === 1 && round < SAFETY_CAP;
   if (nextRound) p.round++;
   sendStats(p);
   backToGym(p);
-  send(p, { t: 'result', bots, round, place, prize, nextRound, seconds: finished ? RACE_LENGTH / speed : null });
+  send(p, { t: 'result', bots, round, world: p.world, place, prize, nextRound, seconds: finished ? RACE_LENGTH / speed : null });
+}
+
+// ---------- Worlds ----------
+
+function visitWorld(p, n) {
+  if (p.bots || n === p.world || !WORLDS[n] || speedOf(p) < WORLDS[n].speed) return;
+  p.world = n;
+  sendStats(p);
+  teleport(p, (Math.random() - 0.5) * 6, 22);
 }
 
 // ---------- Shop ----------
@@ -130,7 +139,7 @@ function buyTreadmill(p) {
   p.money -= cost;
   p.treadmill++;
   sendStats(p);
-  send(p, { t: 'toast', text: `Treadmill level ${p.treadmill}! +${trainPerSecond(p.treadmill).toFixed(1)} m/s every second` });
+  send(p, { t: 'toast', text: `Treadmill level ${p.treadmill}! +${Number(trainPerSecond(p.treadmill, p.world).toFixed(2))} m/s every second` });
 }
 
 function buyShoes(p) {
@@ -155,7 +164,7 @@ setInterval(() => {
   for (const p of players.values()) {
     p.isTraining = !p.bots && onTreadmill(p.x, p.z);
     if (p.isTraining) {
-      p.speed += trainPerSecond(p.treadmill) * dt;
+      p.speed += trainPerSecond(p.treadmill, p.world) * dt;
       p.dirty = true;
     }
     // Everyone has had time to finish, so stop waiting
@@ -166,7 +175,7 @@ setInterval(() => {
     t: 'state',
     players: [...players.values()].map((p) => ({
       id: p.id, name: p.name, x: round(p.x), y: round(p.y), z: round(p.z), r: round(p.r),
-      speed: round(speedOf(p)), shoes: p.shoes, isTraining: p.isTraining,
+      speed: round(speedOf(p)), shoes: p.shoes, isTraining: p.isTraining, world: p.world,
     })),
   });
   for (const p of players.values()) if (p.ws.readyState === 1) p.ws.send(text);
@@ -194,9 +203,11 @@ function join(ws, m) {
     treadmill: savedInt(save.treadmill, 1, SAFETY_CAP),
     shoes: savedInt(save.shoes, 0, SHOES.length - 1),
     round: savedInt(save.round, 1, SAFETY_CAP),
+    world: savedInt(save.world, 0, WORLDS.length - 1),
     bots: null, goAt: 0, lag: 0, pingAt: 0,
     epoch: 0, allowance: 5, movedAt: Date.now(), isTraining: false, dirty: false,
   };
+  if (speedOf(p) < WORLDS[p.world].speed) p.world = 0;
   players.set(id, p);
   send(p, { t: 'welcome', id, x: p.x, z: p.z, epoch: p.epoch });
   sendStats(p);
@@ -224,6 +235,7 @@ wss.on('connection', (ws) => {
     if (!player) {
       if (m.t === 'join') player = join(ws, m);
     } else if (m.t === 'move') move(player, m);
+    else if (m.t === 'world') visitWorld(player, m.world);
     else if (m.t === 'leave') { if (player.bots) backToGym(player); }
     else if (m.t === 'treadmill') buyTreadmill(player);
     else if (m.t === 'shoes') buyShoes(player);

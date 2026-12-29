@@ -1,9 +1,9 @@
 import {
-  TRACK, FINISH_Z, RACE_LENGTH, SHOES, PLACES, START_SPEED,
+  WORLDS, TRACK, FINISH_Z, RACE_LENGTH, SHOES, PLACES, START_SPEED,
   runSpeed, walkSpeed, treadmillCost, trainPerSecond, prizeFor, onTreadmill, clampMove,
 } from './rules.js';
 import { discard, createRunner, poseRunner } from './models.js';
-import { renderer, scene, camera, treadmillPaint, LEVEL_COLORS, updateScene, throwConfetti } from './scene.js';
+import { renderer, scene, camera, treadmillPaint, LEVEL_COLORS, updateScene, throwConfetti, showWorld, WORLD_COLORS } from './scene.js';
 
 const $ = (id) => document.getElementById(id);
 const format = (n) => (n < 10000 ? String(Math.floor(n)) : n >= 1e15 ? n.toExponential(1)
@@ -13,7 +13,7 @@ const format = (n) => (n < 10000 ? String(Math.floor(n)) : n >= 1e15 ? n.toExpon
 
 const load = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
 const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode */ } };
-let stats = { speed: START_SPEED, money: 0, treadmill: 1, shoes: 0, round: 1, ...load('runner3-save') };
+let stats = { speed: START_SPEED, money: 0, treadmill: 1, shoes: 0, round: 1, world: 0, ...load('runner3-save') };
 const mySpeed = () => runSpeed(stats.speed, stats.shoes);
 
 // ---------- State ----------
@@ -41,6 +41,7 @@ function toast(text) {
 
 function beginRace({ round, bots, countdown }) {
   endRace();
+  $('worldPanel').hidden = true;
   race = {
     round,
     goAt: performance.now() + countdown,
@@ -73,7 +74,7 @@ function showResult(m) {
     const li = document.createElement('li');
     li.className = row.me ? 'me' : '';
     const right = document.createElement('span');
-    right.textContent = `${row.seconds === null ? 'Not finished' : `${row.seconds.toFixed(2)}s`}  $${format(prizeFor(m.round, i + 1))}`;
+    right.textContent = `${row.seconds === null ? 'Not finished' : `${row.seconds.toFixed(2)}s`}  $${format(prizeFor(m.round, i + 1, m.world))}`;
     li.append(row.name, right);
     return li;
   }));
@@ -122,6 +123,7 @@ function handle(m) {
   else if (m.t === 'state') {
     const seen = new Set();
     for (const p of m.players) {
+      if (p.id !== myId && p.world !== stats.world) continue; // they're in another world
       seen.add(p.id);
       let runner = runners.get(p.id);
       if (!runner) {
@@ -145,15 +147,46 @@ function fillButton(button, title, detail) {
   button.replaceChildren(title, small);
 }
 
+const gain = (level) => Number(trainPerSecond(level, stats.world).toFixed(2));
+
+let unlockedBefore = null;
+function showWorlds() {
+  showWorld(stats.world);
+  const unlocked = WORLDS.filter((w) => mySpeed() >= w.speed).length;
+  if (unlockedBefore !== null && unlocked > unlockedBefore) toast(`${WORLDS[unlocked - 1].name} world unlocked!`);
+  unlockedBefore = unlocked;
+  const next = WORLDS[unlocked];
+  fillButton($('worlds'), 'Worlds', next ? `${next.name} at ${next.speed} m/s` : 'All unlocked');
+}
+
+function openWorlds() {
+  keys.clear();
+  $('worldSpeed').textContent = `You run ${mySpeed().toFixed(1)} m/s`;
+  $('worldList').replaceChildren(...WORLDS.map((world, n) => {
+    const button = document.createElement('button');
+    const right = document.createElement('b');
+    const locked = mySpeed() < world.speed;
+    button.disabled = locked || n === stats.world;
+    button.style.backgroundColor = WORLD_COLORS[n];
+    right.textContent = locked ? `Reach ${world.speed} m/s` : n === stats.world ? 'You are here' : 'Go';
+    fillButton(button, world.name, `${world.bots > 1 ? `Bots ${Math.round((world.bots - 1) * 100)}% faster, training` : 'Training'} x${world.train}, prizes x${world.money}`);
+    button.prepend(right);
+    button.onclick = () => { $('worldPanel').hidden = true; yaw = 0; send({ t: 'world', world: n }); };
+    return button;
+  }));
+  $('worldPanel').hidden = false;
+}
+
 function showStats() {
+  showWorlds();
   $('money').textContent = `$${format(stats.money)}`;
   $('speed').textContent = `${mySpeed().toFixed(1)} m/s`;
-  $('round').textContent = `Round ${stats.round}, 1st wins $${format(prizeFor(stats.round, 1))}`;
+  $('round').textContent = `Round ${stats.round}, 1st wins $${format(prizeFor(stats.round, 1, stats.world))}`;
   treadmillPaint.color.set(LEVEL_COLORS[(stats.treadmill - 1) % LEVEL_COLORS.length]);
   const cost = treadmillCost(stats.treadmill);
   $('treadmill').disabled = stats.money < cost;
   fillButton($('treadmill'), `Upgrade treadmill $${format(cost)}`,
-    `Level ${stats.treadmill + 1}: +${trainPerSecond(stats.treadmill + 1).toFixed(1)} m/s every second`);
+    `Level ${stats.treadmill + 1}: +${gain(stats.treadmill + 1)} m/s every second`);
   const next = SHOES[stats.shoes + 1];
   $('shoes').disabled = !next || stats.money < next.cost;
   fillButton($('shoes'), next ? `${next.name} $${format(next.cost)}` : 'Best shoes',
@@ -174,7 +207,7 @@ function showBoard(list) {
 }
 
 function showBanner() {
-  for (const id of ['treadmill', 'shoes']) $(id).hidden = Boolean(race);
+  for (const id of ['treadmill', 'shoes', 'worlds']) $(id).hidden = Boolean(race);
   $('leave').hidden = !race;
   let text;
   let count = '';
@@ -184,7 +217,7 @@ function showBanner() {
     const place = race.bots.filter((b) => Math.min(RACE_LENGTH + 5, b.speed * raceTime()) > dist).length;
     count = wait > 0 ? String(Math.ceil(wait)) : wait > -0.8 ? 'GO!' : '';
     text = wait > 0 ? 'Get ready!' : `${PLACES[place]} place, ${Math.floor(dist)} of ${RACE_LENGTH}m`;
-  } else text = onTreadmill(me.x, me.z) ? `Training! +${trainPerSecond(stats.treadmill).toFixed(1)} m/s every second` : 'Step on a treadmill to train';
+  } else text = onTreadmill(me.x, me.z) ? `Training! +${gain(stats.treadmill)} m/s every second` : 'Step on a treadmill to train';
   $('count').textContent = count;
   $('banner').textContent = text;
 }
@@ -192,7 +225,7 @@ function showBanner() {
 // ---------- Input ----------
 
 const keys = new Set();
-const busy = () => !$('join').hidden || !$('result').hidden;
+const busy = () => !$('join').hidden || !$('result').hidden || !$('worldPanel').hidden;
 const jump = () => { if (me.y === 0) me.vy = 13; };
 addEventListener('keydown', (e) => {
   if (busy()) return;
@@ -245,6 +278,8 @@ const button = (id, action) => $(id).addEventListener('click', (e) => {
   e.currentTarget.blur(); // so Space jumps instead of pressing the button again
 });
 button('closeResult', () => { $('result').hidden = true; });
+button('worlds', openWorlds);
+button('closeWorlds', () => { $('worldPanel').hidden = true; });
 button('treadmill', () => send({ t: 'treadmill' }));
 button('shoes', () => send({ t: 'shoes' }));
 button('leave', () => { endRace(); send({ t: 'leave' }); });

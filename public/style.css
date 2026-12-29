@@ -51,3 +51,7 @@ button:disabled { background: #5f5b6b; cursor: default; filter: none; }
 .panel h1 { font-size: 34px; background: linear-gradient(#fff, #ffd45c); -webkit-background-clip: text; background-clip: text; color: transparent; }
 #count { text-shadow: 0 6px 0 #b5760a, 0 12px 26px #0009; }
 @media (max-width: 700px) { #stats { left: 10px; top: 10px; padding: 6px 12px 8px; } #round { font-size: 14px; } #board { right: 10px; top: 10px; min-width: 130px; } #banner { top: 124px; } }
+#worlds { background-color: #7a45d6; }
+#worldList button { display: block; padding: 11px 16px; text-align: left; font-size: 18px; }
+#worldList button:disabled { filter: grayscale(.75) brightness(.7); }
+#worldList b { float: right; font-size: 14px; }

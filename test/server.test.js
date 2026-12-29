@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import WebSocket from 'ws';
 import {
-  TREADMILLS, RACE_PAD, FINISH_Z, SHOES, SAFETY_CAP, START_SPEED,
+  WORLDS, TREADMILLS, RACE_PAD, FINISH_Z, SHOES, SAFETY_CAP, START_SPEED,
   botSpeed, treadmillCost, trainPerSecond, runSpeed, botsFor, placeAtSpeed, prizeFor,
 } from '../public/rules.js';
 
@@ -138,6 +138,37 @@ describe('game', { concurrency: true, timeout: 30000 }, () => {
     const p = await race(t, { speed: 14, round: ROUND }, 14);
     assert.equal(p.result.place, 6);
     assert.ok(p.result.seconds > 7, `took ${p.result.seconds}`);
+  });
+
+  test('worlds unlock at their speed, and pay and train more', async (t) => {
+    const port = await startServer(t);
+    const beach = WORLDS[1].speed;
+    const [slow, fast, liar] = await Promise.all([
+      join(t, port, 'Slow', { speed: beach - 0.1 }), join(t, port, 'Fast', { speed: beach, treadmill: 10 }),
+      join(t, port, 'Liar', { speed: beach, world: 4 })]);
+    assert.equal(liar.stats.world, 0);
+    for (const p of [slow, fast]) for (const world of [99, -1, 'x', 2, 1]) p.send({ t: 'world', world });
+    await sleep(300);
+    assert.deepEqual([slow.stats.world, fast.stats.world], [0, 1]);
+    assert.equal(fast.state.players.find((p) => p.id === fast.id).world, 1);
+    await fast.run(TREADMILLS[0].x, TREADMILLS[0].z, 8);
+    const before = fast.stats.speed;
+    await sleep(2000);
+    const gained = fast.stats.speed - before; // about 3 in the Beach, 2 in the Stadium
+    assert.ok(gained > 2.5 && gained < 3.5, `gained ${gained}`);
+  });
+
+  test('each world has faster bots than the last', () => {
+    for (let w = 1; w < WORLDS.length; w++) {
+      botsFor(5, w).forEach((bot, i) => assert.ok(bot.speed > botsFor(5, w - 1)[i].speed * 1.1));
+      for (const key of ['speed', 'train', 'money']) assert.ok(WORLDS[w][key] > WORLDS[w - 1][key]);
+    }
+  });
+
+  test('races use the bots and prizes of the world', async (t) => {
+    const p = await race(t, { speed: WORLDS[2].speed, world: 2, round: ROUND }, WORLDS[2].speed);
+    assert.deepEqual(p.result.bots, botsFor(ROUND, 2));
+    assert.deepEqual([p.result.place, p.result.world, p.stats.money], [1, 2, prizeFor(ROUND, 1) * WORLDS[2].money]);
   });
 
   test('upgrades and shoes need enough money', async (t) => {
