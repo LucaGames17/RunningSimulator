@@ -131,7 +131,7 @@ describe('game', { concurrency: true, timeout: 30000 }, () => {
   });
 
   test('racing still works at a huge speed', async (t) => {
-    const p = await race(t, { speed: 600, world: 4 }, 600);
+    const p = await race(t, { speed: 900, world: 4 }, 900);
     assert.equal(p.result.place, 1);
     assert.equal(p.teleports, 2, 'only to the start line and back');
   });
