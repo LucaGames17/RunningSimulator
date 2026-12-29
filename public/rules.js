@@ -30,7 +30,7 @@ export const RACE_LENGTH = 100;
 export const SAFETY_CAP = 200;
 const BOT_NAMES = ['Tom', 'Mia', 'Leo', 'Zoe', 'Max', 'Ava', 'Sam', 'Ivy', 'Kai', 'Eva', 'Ben', 'Lily', 'Finn', 'Ruby', 'Jake'];
 // Come 1st and the next round has bots that are 14% faster. The rounds never end.
-export const botSpeed = (round) => 7.5 * 1.14 ** (round - 1);
+export const botSpeed = (round) => 15 * 1.14 ** (round - 1);
 const BOT_PACE = [0.8, 0.92, 1.04, 1.07, 1.1];
 export const botsFor = (round) => BOT_PACE.map((pace, i) => ({
   name: BOT_NAMES[(round * 5 + i * 4) % BOT_NAMES.length],

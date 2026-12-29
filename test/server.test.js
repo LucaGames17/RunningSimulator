@@ -98,7 +98,7 @@ describe('game', { concurrency: true, timeout: 30000 }, () => {
   });
 
   // A late round is quick to run, and has the smallest gaps between runners
-  const ROUND = 11;
+  const ROUND = 6;
   const late = { speed: botSpeed(ROUND), round: ROUND };
   const race = async (t, save, pace) => {
     const p = await join(t, await startServer(t), 'Racer', save);
@@ -123,7 +123,7 @@ describe('game', { concurrency: true, timeout: 30000 }, () => {
   });
 
   test('racing still works at a huge speed', async (t) => {
-    const p = await race(t, { speed: 400, round: 28 }, 400);
+    const p = await race(t, { speed: 400, round: 22 }, 400);
     assert.equal(p.result.place, 1);
     assert.equal(p.teleports, 2, 'only to the start line and back');
   });
