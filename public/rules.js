@@ -9,11 +9,11 @@
 //   train = multiplies what the treadmill gives you there
 //   prize = money for coming 1st in round 1
 export const WORLDS = [
-  { name: 'Stadium', speed: 0, bots: 15, train: 1, prize: 20 },
-  { name: 'Beach', speed: 25, bots: 33, train: 1.5, prize: 600 },
-  { name: 'Snow', speed: 60, bots: 79, train: 2, prize: 20000 },
-  { name: 'Volcano', speed: 120, bots: 158, train: 3, prize: 300000 },
-  { name: 'Space', speed: 250, bots: 329, train: 5, prize: 6000000 },
+  { name: 'Stadium', speed: 0, bots: 15, train: 1, prize: 10 },
+  { name: 'Beach', speed: 25, bots: 33, train: 1.5, prize: 150 },
+  { name: 'Snow', speed: 60, bots: 79, train: 2, prize: 5000 },
+  { name: 'Volcano', speed: 120, bots: 158, train: 3, prize: 75000 },
+  { name: 'Space', speed: 250, bots: 329, train: 5, prize: 1500000 },
 ];
 
 // ---------- Getting faster ----------

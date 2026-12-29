@@ -204,7 +204,7 @@ describe('game', { concurrency: true, timeout: 30000 }, () => {
       for (let place = 2; place <= 6; place++) assert.ok(prizeFor(round, place) < prizeFor(round, place - 1));
       assert.ok(trainPerSecond(round + 1) > trainPerSecond(round));
       const races = treadmillCost(round) / prizeFor(round, 4);
-      assert.ok(races > 2 && races < 7, `${races} races to afford upgrade ${round}`);
+      assert.ok(races > 5 && races < 12, `${races} races to afford upgrade ${round}`);
     }
     for (let i = 1; i < SHOES.length; i++) assert.ok(runSpeed(10, i) > runSpeed(10, i - 1));
   });
