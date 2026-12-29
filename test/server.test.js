@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import WebSocket from 'ws';
 import {
   WORLDS, TREADMILLS, RACE_PAD, FINISH_Z, SHOES, SAFETY_CAP, START_SPEED,
-  treadmillCost, rebirthSpeed, trainPerSecond, runSpeed, botsFor, placeAtSpeed, prizeFor,
+  treadmillCost, FINAL_WORLD, trainPerSecond, runSpeed, botsFor, placeAtSpeed, prizeFor,
 } from '../public/rules.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -194,35 +194,41 @@ describe('game', { concurrency: true, timeout: 30000 }, () => {
     assert.equal(p.result.place, 6);
   });
 
-  test('rebirth resets everything but the bonus, and needs more speed each time', async (t) => {
+  test('rebirth only works in the final world, and resets everything but the bonus', async (t) => {
     const port = await startServer(t);
-    const rich = { money: 999, treadmill: 5, world: 1 };
-    const [slow, first, second] = await Promise.all([
-      join(t, port, 'Slow', { ...rich, speed: rebirthSpeed(0) - 0.1 }),
-      join(t, port, 'First', { ...rich, speed: rebirthSpeed(0) / 1.02 + 0.01, shoes: 1 }), // shoes count
-      join(t, port, 'Second', { ...rich, speed: rebirthSpeed(1) - 0.1, rebirths: 1 })]);
-    for (const p of [slow, first, second]) { p.send({ t: 'rebirth' }); p.send({ t: 'rebirth' }); }
+    const rich = { money: 999, treadmill: 5, shoes: 1, speed: WORLDS[FINAL_WORLD].speed };
+    const [early, first, second] = await Promise.all([
+      join(t, port, 'Early', { ...rich, world: FINAL_WORLD - 1 }), // fast enough, but not there yet
+      join(t, port, 'First', { ...rich, world: FINAL_WORLD }),
+      join(t, port, 'Second', { ...rich, world: FINAL_WORLD, rebirths: 1 })]);
+    for (const p of [early, first, second]) { p.send({ t: 'rebirth' }); p.send({ t: 'rebirth' }); }
     await sleep(300);
-    assert.deepEqual([slow.stats.money, slow.stats.rebirths, second.stats.money, second.stats.rebirths], [999, 0, 999, 1]);
-    const { t: _, ...stats } = first.stats;
-    assert.deepEqual(stats, { speed: START_SPEED, money: 0, treadmill: 1, shoes: 0, world: 0, rebirths: 1 });
-    assert.equal(first.teleports, 1);
+    assert.deepEqual([early.stats.money, early.stats.rebirths], [999, 0]);
+    for (const [p, rebirths] of [[first, 1], [second, 2]]) {
+      const { t: _, ...stats } = p.stats;
+      assert.deepEqual(stats, { speed: START_SPEED, money: 0, treadmill: 1, shoes: 0, world: 0, rebirths });
+      assert.equal(p.teleports, 1);
+    }
+    early.send({ t: 'world', world: FINAL_WORLD });
+    early.send({ t: 'rebirth' });
+    await sleep(300);
+    assert.equal(early.stats.rebirths, 1);
   });
 
   test('rebirths make training and prizes better, but not in the middle of a race', async (t) => {
-    const save = { ...snow, speed: winning(SNOW), rebirths: 1 };
-    const p = await join(t, await startServer(t), 'Reborn', save);
+    const speed = winning(FINAL_WORLD);
+    const p = await join(t, await startServer(t), 'Reborn', { speed, world: FINAL_WORLD, rebirths: 1 });
     await p.startRace();
     p.send({ t: 'rebirth' });
-    await p.run(p.x, FINISH_Z, winning(SNOW));
+    await p.run(p.x, FINISH_Z, speed);
     while (!p.result) await sleep(20);
     await sleep(100);
-    assert.deepEqual([p.stats.rebirths, p.stats.money], [1, WORLDS[SNOW].prize * 1.5]);
+    assert.deepEqual([p.stats.rebirths, p.stats.money], [1, WORLDS[FINAL_WORLD].prize * 1.5]);
     await p.run(TREADMILLS[0].x, TREADMILLS[0].z, 8);
     const before = p.stats.speed;
     await sleep(2000);
-    const gained = p.stats.speed - before; // 0.06 x2 for Snow x1.5, for 2 seconds
-    assert.ok(gained > 0.27 && gained < 0.45, `gained ${gained}`);
+    const gained = p.stats.speed - before; // 0.06 x5 for Space x1.5, for 2 seconds
+    assert.ok(gained > 0.7 && gained < 1.1, `gained ${gained}`);
   });
 
   test('upgrades and shoes need enough money', async (t) => {

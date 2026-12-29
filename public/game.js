@@ -1,6 +1,6 @@
 import {
   WORLDS, TRACK, FINISH_Z, RACE_LENGTH, SHOES, PLACES, START_SPEED,
-  runSpeed, walkSpeed, treadmillCost, trainPerSecond, botsFor, prizeFor, rebirthBonus, rebirthSpeed, onTreadmill, clampMove,
+  runSpeed, walkSpeed, treadmillCost, trainPerSecond, botsFor, prizeFor, rebirthBonus, FINAL_WORLD, onTreadmill, clampMove,
 } from './rules.js';
 import { discard, createRunner, poseRunner } from './models.js';
 import { renderer, scene, camera, treadmillPaint, LEVEL_COLORS, updateScene, throwConfetti, showWorld, WORLD_COLORS } from './scene.js';
@@ -183,12 +183,14 @@ function openWorlds() {
   $('worldPanel').hidden = false;
 }
 
-const canRebirth = () => mySpeed() >= rebirthSpeed(stats.rebirths);
+const canRebirth = () => stats.world === FINAL_WORLD;
 function openRebirth() {
   keys.clear();
-  const need = rebirthSpeed(stats.rebirths);
+  const { name, speed } = WORLDS[FINAL_WORLD];
   $('rebirthGain').textContent = `Training and prizes x${rebirthBonus(stats.rebirths + 1)} forever (now x${rebirthBonus(stats.rebirths)})`;
-  $('rebirthNeed').textContent = canRebirth() ? 'You are fast enough!' : `Reach ${format(need)} m/s first. You run ${mySpeed().toFixed(1)} m/s.`;
+  $('rebirthNeed').textContent = canRebirth() ? `You made it to ${name}!`
+    : mySpeed() >= speed ? `${name} is unlocked. Travel there from the Worlds menu first.`
+      : `Get to ${name} first. It unlocks at ${speed} m/s, and you run ${mySpeed().toFixed(1)} m/s.`;
   $('doRebirth').disabled = !canRebirth();
   $('rebirthPanel').hidden = false;
 }
@@ -197,7 +199,7 @@ function showStats() {
   showWorlds();
   $('rebirth').classList.toggle('ready', canRebirth());
   fillButton($('rebirth'), stats.rebirths ? `Rebirth (${stats.rebirths} so far)` : 'Rebirth',
-    canRebirth() ? 'Ready!' : `At ${format(rebirthSpeed(stats.rebirths))} m/s`);
+    canRebirth() ? 'Ready!' : `Get to ${WORLDS[FINAL_WORLD].name}`);
   $('money').textContent = `$${format(stats.money)}`;
   $('speed').textContent = `${mySpeed().toFixed(1)} m/s`;
   $('prize').textContent = `${WORLDS[stats.world].name}, 1st wins $${format(prizeFor(1, stats.world, stats.rebirths))}`;

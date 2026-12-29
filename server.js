@@ -6,7 +6,7 @@ import { WebSocketServer } from 'ws';
 import {
   SHOES, WORLDS, START_SPEED, SAFETY_CAP, RACE_LENGTH, TRACK, FINISH_Z,
   runSpeed, walkSpeed, trainPerSecond, treadmillCost,
-  rebirthBonus, rebirthSpeed, botsFor, placeAtSpeed, prizeFor, onTreadmill, onRacePad, clampMove,
+  rebirthBonus, FINAL_WORLD, botsFor, placeAtSpeed, prizeFor, onTreadmill, onRacePad, clampMove,
 } from './public/rules.js';
 
 const PORT = process.env.PORT || 3000;
@@ -135,7 +135,7 @@ function visitWorld(p, n) {
 // ---------- Rebirths ----------
 
 function rebirth(p) {
-  if (p.bots || p.rebirths >= SAFETY_CAP || speedOf(p) < rebirthSpeed(p.rebirths)) return;
+  if (p.bots || p.rebirths >= SAFETY_CAP || p.world !== FINAL_WORLD) return;
   Object.assign(p, { speed: START_SPEED, money: 0, treadmill: 1, shoes: 0, world: 0, rebirths: p.rebirths + 1 });
   sendStats(p);
   teleport(p, (Math.random() - 0.5) * 6, 22);

@@ -19,9 +19,9 @@ export const WORLDS = [
 // ---------- Rebirths ----------
 
 // Start again from nothing, but train faster and win more forever.
-// Each rebirth adds another 50%, and needs twice the speed of the one before.
+// Each rebirth adds another 50%. You have to be in the final world to do it.
 export const rebirthBonus = (rebirths) => 1 + 0.5 * rebirths;
-export const rebirthSpeed = (rebirths) => 50 * 2 ** rebirths; // to do the next one
+export const FINAL_WORLD = WORLDS.length - 1;
 
 // ---------- Getting faster ----------
 
