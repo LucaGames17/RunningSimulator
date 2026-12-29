@@ -6,7 +6,7 @@ body { font-family: ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif; 
 #hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 2px 3px #0009; }
 #stats { position: absolute; left: 16px; top: 12px; font-size: 30px; font-weight: 800; line-height: 1.25; }
 #money { color: #7dff8a; }
-#round { font-size: 18px; }
+#prize { font-size: 18px; }
 #banner { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); padding: 8px 18px; border-radius: 12px; background: #12263fcc; font-size: 19px; font-weight: 700; white-space: nowrap; }
 #count { position: absolute; top: 24%; left: 0; right: 0; text-align: center; font-size: 120px; font-weight: 900; color: #ffe14d; }
 #board { position: absolute; right: 16px; top: 14px; margin: 0; padding: 10px 14px 10px 34px; min-width: 180px; border-radius: 12px; background: #12263fb0; font-size: 14px; line-height: 1.6; }
@@ -50,7 +50,7 @@ button:disabled { background: #5f5b6b; cursor: default; filter: none; }
 .panel { background: linear-gradient(#1e3a63f5, #0f1f38f5); border: 1px solid #ffffff33; box-shadow: 0 20px 60px #07122680; }
 .panel h1 { font-size: 34px; background: linear-gradient(#fff, #ffd45c); -webkit-background-clip: text; background-clip: text; color: transparent; }
 #count { text-shadow: 0 6px 0 #b5760a, 0 12px 26px #0009; }
-@media (max-width: 700px) { #stats { left: 10px; top: 10px; padding: 6px 12px 8px; } #round { font-size: 14px; } #board { right: 10px; top: 10px; min-width: 130px; } #banner { top: 124px; } }
+@media (max-width: 700px) { #stats { left: 10px; top: 10px; padding: 6px 12px 8px; } #prize { font-size: 14px; } #board { right: 10px; top: 10px; min-width: 130px; } #banner { top: 124px; } }
 #worlds { background-color: #7a45d6; }
 #worldList button { display: block; padding: 11px 16px; text-align: left; font-size: 18px; }
 #worldList button:disabled { filter: grayscale(.75) brightness(.7); }

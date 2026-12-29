@@ -13,7 +13,7 @@ const format = (n) => (n < 10000 ? String(Math.floor(n)) : n >= 1e15 ? n.toExpon
 
 const load = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
 const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode */ } };
-let stats = { speed: START_SPEED, money: 0, treadmill: 1, shoes: 0, round: 1, world: 0, ...load('runner3-save') };
+let stats = { speed: START_SPEED, money: 0, treadmill: 1, shoes: 0, world: 0, ...load('runner3-save') };
 const mySpeed = () => runSpeed(stats.speed, stats.shoes);
 
 // ---------- State ----------
@@ -39,14 +39,13 @@ function toast(text) {
 
 // ---------- Racing ----------
 
-function beginRace({ round, bots, countdown }) {
+function beginRace({ bots, countdown }) {
   endRace();
   $('worldPanel').hidden = true;
   race = {
-    round,
     goAt: performance.now() + countdown,
     bots: bots.map(({ name, speed }, i) => {
-      const runner = createRunner(i * 3 + round + 1, [name, `${speed.toFixed(1)} m/s`], speed > mySpeed() ? '#ffb3a8' : '#b9ffc0');
+      const runner = createRunner(i * 4 + stats.world + 2, [name, `${speed.toFixed(1)} m/s`], speed > mySpeed() ? '#ffb3a8' : '#b9ffc0');
       Object.assign(runner, { x: TRACK.botLanes[i], z: TRACK.startZ });
       scene.add(runner.root);
       return { runner, speed };
@@ -74,12 +73,11 @@ function showResult(m) {
     const li = document.createElement('li');
     li.className = row.me ? 'me' : '';
     const right = document.createElement('span');
-    right.textContent = `${row.seconds === null ? 'Not finished' : `${row.seconds.toFixed(2)}s`}  $${format(prizeFor(m.round, i + 1, m.world))}`;
+    right.textContent = `${row.seconds === null ? 'Not finished' : `${row.seconds.toFixed(2)}s`}  $${format(prizeFor(i + 1, m.world))}`;
     li.append(row.name, right);
     return li;
   }));
-  $('resultUnlock').textContent = m.nextRound ? `Round ${m.round + 1} unlocked: faster bots, bigger prizes!`
-    : m.place > 1 ? 'Train more or upgrade your treadmill to come 1st' : '';
+  $('resultUnlock').textContent = m.place > 1 ? 'Train more or upgrade your treadmill to come 1st' : '';
   $('result').hidden = false;
   if (m.place === 1) throwConfetti(me.x, me.z);
   $('closeResult').focus();
@@ -169,10 +167,9 @@ function openWorlds() {
     button.disabled = locked || n === stats.world;
     button.style.backgroundColor = WORLD_COLORS[n];
     right.textContent = locked ? `Reach ${world.speed} m/s` : n === stats.world ? 'You are here' : 'Go';
-    const round = stats.rounds?.[n] ?? 1;
-    const bots = botsFor(round, n);
-    fillButton(button, world.name, `Round ${round}: bots run ${Math.floor(bots[0].speed)} to ${Math.ceil(bots[4].speed)} m/s, `
-      + `1st wins $${format(prizeFor(round, 1, n))}, training x${world.train}`);
+    const bots = botsFor(n);
+    fillButton(button, world.name, `Bots run ${Math.floor(bots[0].speed)} to ${Math.ceil(bots[4].speed)} m/s, `
+      + `1st wins $${format(prizeFor(1, n))}, training x${world.train}`);
     button.prepend(right);
     button.onclick = () => { $('worldPanel').hidden = true; yaw = 0; send({ t: 'world', world: n }); };
     return button;
@@ -184,7 +181,7 @@ function showStats() {
   showWorlds();
   $('money').textContent = `$${format(stats.money)}`;
   $('speed').textContent = `${mySpeed().toFixed(1)} m/s`;
-  $('round').textContent = `Round ${stats.round}, 1st wins $${format(prizeFor(stats.round, 1, stats.world))}`;
+  $('prize').textContent = `${WORLDS[stats.world].name}, 1st wins $${format(prizeFor(1, stats.world))}`;
   treadmillPaint.color.set(LEVEL_COLORS[(stats.treadmill - 1) % LEVEL_COLORS.length]);
   const cost = treadmillCost(stats.treadmill);
   $('treadmill').disabled = stats.money < cost;
