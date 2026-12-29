@@ -148,6 +148,10 @@ test('a beaten rival can be raced again for money', async (t) => {
   assert.equal(p.stats.rivals, 3);
 });
 
+test('there are five treadmills, one of each kind', () => {
+  assert.deepEqual(TREADMILLS.map((m) => m.tier), [0, 1, 2, 3, 4]);
+});
+
 test('a brand-new player can beat the first rival', () => {
   assert.ok(runSpeed(0) > RIVALS[0].speed * 1.1);
 });

@@ -92,7 +92,7 @@ box(GYM.maxX - GYM.minX + 4, 1, GYM.maxZ - GYM.minZ + 2, paint(0xdfe6f2), 0, -0.
 const wall = paint(0x3b5b92);
 box(GYM.maxX - GYM.minX + 6, 6, 1, wall, 0, 3, GYM.maxZ + 1.5);
 for (const side of [-1, 1]) {
-  box(1, 6, GYM.maxZ - GYM.minZ + 3, wall, side * (GYM.maxX + 1.5), 3, 19.5);
+  box(1, 6, GYM.maxZ - GYM.minZ + 3, wall, side * (GYM.maxX + 1.5), 3, (GYM.maxZ + GYM.minZ) / 2 + 0.5);
   box(GYM.maxX - TRACK.halfWidth, 3, 1, wall, side * (GYM.maxX + TRACK.halfWidth + 1) / 2, 1.5, TRACK.startZ - 1);
 }
 

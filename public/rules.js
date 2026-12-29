@@ -1,6 +1,6 @@
 // Game rules used by BOTH the server and the browser. Tweak balance here.
 
-export const GYM = { minX: -42, maxX: 42, minZ: -10, maxZ: 48 };
+export const GYM = { minX: -42, maxX: 42, minZ: -10, maxZ: 30 };
 export const TRACK = { halfWidth: 15, startZ: -10, length: 2020 };
 
 // cost = money you spend to upgrade to it. Upgrades are bought in order.
@@ -12,11 +12,10 @@ export const TIERS = [
   { name: 'Cosmic', mult: 60, cost: 25000, color: 0xa05bff },
 ];
 
-// The free treadmills sit in the middle, right where new players start
+// One treadmill of each kind. The free one sits in the middle, right where new players start
 export const TIER_X = [0, -16, 16, -32, 32];
 export const TREADMILL = { width: 6, depth: 7 };
-export const TREADMILLS = TIERS.flatMap((_, tier) =>
-  [12, 21, 30, 39].map((z) => ({ tier, x: TIER_X[tier], z })));
+export const TREADMILLS = TIERS.map((_, tier) => ({ tier, x: TIER_X[tier], z: 14 }));
 
 // Distance down the track, and the wins for reaching it
 export const GATES = [
