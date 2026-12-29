@@ -1,0 +1,60 @@
+// Game rules used by BOTH the server and the browser. Change the balance here.
+// All speeds are metres per second.
+
+// ---------- Getting faster ----------
+
+export const START_SPEED = 5;
+export const MAX_TREADMILL = 12;
+// The fastest each treadmill level can make you, before shoes
+export const treadmillTop = (level) => 6 * 1.14 ** (level - 1);
+export const trainPerSecond = (level) => 0.08 * 1.15 ** (level - 1);
+export const treadmillCost = (level) => Math.round(24 * 1.7 ** (level - 1)); // to the next level
+
+// Shoes only help slightly; the treadmill matters most
+export const SHOES = [
+  { name: 'Old shoes', boost: 0, cost: 0, color: 0x8a8f99 },
+  { name: 'Sneakers', boost: 0.02, cost: 30, color: 0xffffff },
+  { name: 'Runners', boost: 0.04, cost: 120, color: 0x2fd3ff },
+  { name: 'Spikes', boost: 0.06, cost: 500, color: 0xff7a1a },
+  { name: 'Hover shoes', boost: 0.08, cost: 2000, color: 0x7cff4f },
+  { name: 'Rocket shoes', boost: 0.1, cost: 6000, color: 0xff2fd0 },
+];
+export const runSpeed = (speed, shoes) => speed * (1 + SHOES[shoes].boost);
+// Getting around the gym is quicker, so walking to the track isn't a chore
+export const walkSpeed = (speed, shoes) => Math.min(14, Math.max(8, runSpeed(speed, shoes)));
+
+// ---------- The 100m race ----------
+
+export const RACE_LENGTH = 100;
+export const ROUNDS = MAX_TREADMILL - 1;
+const BOT_NAMES = ['Tom', 'Mia', 'Leo', 'Zoe', 'Max', 'Ava', 'Sam', 'Ivy', 'Kai', 'Eva', 'Ben', 'Lily', 'Finn', 'Ruby', 'Jake'];
+// Some bots are slower and some faster than the treadmill level you should have.
+// Come 1st and the next round has faster bots.
+const BOT_PACE = [0.8, 0.92, 1.04, 1.07, 1.1];
+export const botsFor = (round) => BOT_PACE.map((pace, i) => ({
+  name: BOT_NAMES[(round * 5 + i * 4) % BOT_NAMES.length],
+  speed: Math.round(treadmillTop(round) * pace * 100) / 100,
+}));
+
+export const PLACES = ['1st', '2nd', '3rd', '4th', '5th', '6th'];
+const PLACE_SHARE = [1, 0.6, 0.4, 0.25, 0.15, 0.1];
+export const prizeFor = (round, place) => Math.round(20 * 1.7 ** (round - 1) * PLACE_SHARE[place - 1]);
+export const placeAtSpeed = (bots, speed) => 1 + bots.filter((b) => b.speed > speed).length;
+
+// ---------- The world (the track runs towards -z) ----------
+
+export const WORLD = { minX: -20, maxX: 20, minZ: -17, maxZ: 28 };
+export const TREADMILL = { width: 6, depth: 7 };
+export const TREADMILLS = [[-10, 16], [10, 16], [-10, 6], [10, 6]].map(([x, z]) => ({ x, z }));
+export const RACE_PAD = { x: 0, z: -11, width: 14, depth: 6 };
+export const TRACK = { startZ: -20, halfWidth: 15, playerLane: -2.5, botLanes: [2.5, -12.5, 12.5, -7.5, 7.5] };
+export const FINISH_Z = TRACK.startZ - RACE_LENGTH;
+
+const inside = (area, x, z) => Math.abs(x - area.x) <= area.width / 2 && Math.abs(z - area.z) <= area.depth / 2;
+export const onTreadmill = (x, z) => TREADMILLS.some((t) => inside({ ...t, ...TREADMILL }, x, z));
+export const onRacePad = (x, z) => inside(RACE_PAD, x, z);
+
+const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+export const clampMove = (racing, x, z) => (racing
+  ? { x: clamp(x, -TRACK.halfWidth, TRACK.halfWidth), z: clamp(z, FINISH_Z, TRACK.startZ) }
+  : { x: clamp(x, WORLD.minX, WORLD.maxX), z: clamp(z, WORLD.minZ, WORLD.maxZ) });
