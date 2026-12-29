@@ -165,6 +165,17 @@ describe('game', { concurrency: true, timeout: 30000 }, () => {
     });
   });
 
+  test('winning your way to the next world pays for a few upgrades', () => {
+    let money = 0;
+    let level = 1;
+    for (let w = 0; w < WORLDS.length - 1; w++) {
+      const before = level;
+      for (let round = 1; botSpeed(round, w) < WORLDS[w + 1].speed; round++) money += prizeFor(round, 1, w);
+      while (money >= treadmillCost(level)) money -= treadmillCost(level++);
+      assert.ok(level - before >= 1 && level - before <= 4, `${WORLDS[w].name}: level ${before} to ${level}`);
+    }
+  });
+
   test('worlds have their own rounds, bots and prizes', async (t) => {
     const speed = botSpeed(2, 2); // enough to win round 1 in Snow
     const p = await race(t, { speed, world: 2, round: 9 }, speed);
@@ -203,8 +214,6 @@ describe('game', { concurrency: true, timeout: 30000 }, () => {
       assert.equal(placeAtSpeed(bots, botSpeed(round + 1)), 1);
       for (let place = 2; place <= 6; place++) assert.ok(prizeFor(round, place) < prizeFor(round, place - 1));
       assert.ok(trainPerSecond(round + 1) > trainPerSecond(round));
-      const races = treadmillCost(round) / prizeFor(round, 4);
-      assert.ok(races > 5 && races < 12, `${races} races to afford upgrade ${round}`);
     }
     for (let i = 1; i < SHOES.length; i++) assert.ok(runSpeed(10, i) > runSpeed(10, i - 1));
   });

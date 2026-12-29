@@ -10,10 +10,10 @@
 //   prize = money for coming 1st in round 1
 export const WORLDS = [
   { name: 'Stadium', speed: 0, bots: 15, train: 1, prize: 10 },
-  { name: 'Beach', speed: 25, bots: 33, train: 1.5, prize: 150 },
-  { name: 'Snow', speed: 60, bots: 79, train: 2, prize: 5000 },
-  { name: 'Volcano', speed: 120, bots: 158, train: 3, prize: 75000 },
-  { name: 'Space', speed: 250, bots: 329, train: 5, prize: 1500000 },
+  { name: 'Beach', speed: 25, bots: 33, train: 1.5, prize: 40 },
+  { name: 'Snow', speed: 60, bots: 79, train: 2, prize: 150 },
+  { name: 'Volcano', speed: 120, bots: 158, train: 3, prize: 500 },
+  { name: 'Space', speed: 250, bots: 329, train: 5, prize: 2000 },
 ];
 
 // ---------- Getting faster ----------
@@ -55,7 +55,7 @@ export const botsFor = (round, world = 0) => BOT_PACE.map((pace, i) => ({
 export const PLACES = ['1st', '2nd', '3rd', '4th', '5th', '6th'];
 const PLACE_SHARE = [1, 0.6, 0.4, 0.25, 0.15, 0.1];
 export const prizeFor = (round, place, world = 0) => Math.round(
-  WORLDS[world].prize * 1.7 ** (round - 1) * PLACE_SHARE[place - 1]);
+  WORLDS[world].prize * 1.4 ** (round - 1) * PLACE_SHARE[place - 1]);
 export const placeAtSpeed = (bots, speed) => 1 + bots.filter((b) => b.speed > speed).length;
 
 // ---------- The world (the track runs towards -z) ----------
