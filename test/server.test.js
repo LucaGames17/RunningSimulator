@@ -4,8 +4,8 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import WebSocket from 'ws';
 import {
-  TREADMILLS, RACE_PAD, FINISH_Z, SHOES, ROUNDS, MAX_TREADMILL, START_SPEED,
-  treadmillTop, treadmillCost, trainPerSecond, runSpeed, botsFor, placeAtSpeed, prizeFor,
+  TREADMILLS, RACE_PAD, FINISH_Z, SHOES, SAFETY_CAP, START_SPEED,
+  botSpeed, treadmillCost, trainPerSecond, runSpeed, botsFor, placeAtSpeed, prizeFor,
 } from '../public/rules.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -66,24 +66,23 @@ describe('game', { concurrency: true, timeout: 30000 }, () => {
     assert.equal(await get('/%'), 404);
   });
 
-  test('training stops at the top speed of the treadmill until you upgrade it', async (t) => {
+  test('training never stops making you faster, and upgrades speed it up', async (t) => {
     const port = await startServer(t);
-    const near = treadmillTop(1) - 0.05;
-    const [p, idle] = await Promise.all([join(t, port, 'P', { speed: near, money: treadmillCost(1) }), join(t, port, 'Idle')]);
-    await p.run(TREADMILLS[0].x, TREADMILLS[0].z, 8);
-    await sleep(1200);
-    assert.equal(p.stats.speed, treadmillTop(1));
-    p.send({ t: 'treadmill' });
-    await sleep(700);
-    assert.ok(p.stats.speed > treadmillTop(1));
+    const [a, b, idle] = await Promise.all([
+      join(t, port, 'A', { speed: 500 }), join(t, port, 'B', { speed: 500, treadmill: 10 }), join(t, port, 'Idle')]);
+    await Promise.all([a, b].map((p) => p.run(TREADMILLS[0].x, TREADMILLS[0].z, 8)));
+    const before = [a.stats.speed, b.stats.speed];
+    await sleep(2000);
+    const gained = [a.stats.speed - before[0], b.stats.speed - before[1]];
+    assert.ok(gained[0] > 0.1 && gained[1] > gained[0] * 5, `gained ${gained}`);
     assert.equal(idle.stats.speed, START_SPEED);
   });
 
   test('speed hacks, early starts and bad messages are rejected', async (t) => {
     const port = await startServer(t);
-    const p = await join(t, port, 'Cheater', { speed: 9999, money: -5, treadmill: 999, shoes: 1.5, round: 'x' });
+    const p = await join(t, port, 'Cheater', { speed: 1e99, money: -5, treadmill: 9999, shoes: 1.5, round: 'x' });
     assert.deepEqual([p.stats.speed, p.stats.money, p.stats.treadmill, p.stats.shoes, p.stats.round],
-      [treadmillTop(MAX_TREADMILL), 0, MAX_TREADMILL, 1, 1]);
+      [1e12, 0, SAFETY_CAP, 1, 1]);
     p.ws.send('null');
     p.ws.send('not json');
     p.move(RACE_PAD.x, RACE_PAD.z); // jumps straight to the rectangle
@@ -98,8 +97,9 @@ describe('game', { concurrency: true, timeout: 30000 }, () => {
     assert.equal(p.state.players[0].z, z);
   });
 
-  // The last round is quickest to run, and has the smallest gaps between runners
-  const lastRound = { treadmill: ROUNDS, speed: treadmillTop(ROUNDS), round: ROUNDS };
+  // A late round is quick to run, and has the smallest gaps between runners
+  const ROUND = 11;
+  const late = { speed: botSpeed(ROUND), round: ROUND };
   const race = async (t, save, pace) => {
     const p = await join(t, await startServer(t), 'Racer', save);
     await p.startRace();
@@ -110,26 +110,27 @@ describe('game', { concurrency: true, timeout: 30000 }, () => {
     return p;
   };
 
-  test('without the upgrade you come 4th, even if you claim to be faster', async (t) => {
-    const p = await race(t, lastRound, lastRound.speed * 1.13);
-    assert.deepEqual([p.result.place, p.stats.money], [4, prizeFor(ROUNDS, 4)]);
+  test('with too little training you come 4th, even if you claim to be faster', async (t) => {
+    const p = await race(t, late, late.speed * 1.13);
+    assert.deepEqual([p.result.place, p.stats.money], [4, prizeFor(ROUND, 4)]);
     assert.ok(p.z > RACE_PAD.z + RACE_PAD.depth, 'back outside the rectangle');
   });
 
-  test('with the upgrade you come 1st', async (t) => {
-    const speed = treadmillTop(MAX_TREADMILL);
-    const p = await race(t, { ...lastRound, treadmill: MAX_TREADMILL, speed }, speed);
-    assert.deepEqual([p.result.place, p.stats.money, p.stats.round], [1, prizeFor(ROUNDS, 1), ROUNDS]);
+  test('train more and you come 1st, which opens the next round', async (t) => {
+    const speed = botSpeed(ROUND + 1);
+    const p = await race(t, { ...late, speed }, speed);
+    assert.deepEqual([p.result.place, p.result.nextRound, p.stats.money, p.stats.round], [1, true, prizeFor(ROUND, 1), ROUND + 1]);
   });
 
-  test('coming 1st opens the next round', async (t) => {
-    const p = await race(t, { treadmill: 12, speed: treadmillTop(12), round: 5 }, 22);
-    assert.deepEqual([p.result.place, p.result.nextRound, p.stats.round], [1, true, 6]);
+  test('racing still works at a huge speed', async (t) => {
+    const p = await race(t, { speed: 400, round: 30 }, 400);
+    assert.equal(p.result.place, 1);
+    assert.equal(p.teleports, 2, 'only to the start line and back');
   });
 
   test('not finishing counts as last', async (t) => {
-    const p = await race(t, lastRound, null);
-    assert.deepEqual([p.result.place, p.result.seconds, p.stats.money], [6, null, prizeFor(ROUNDS, 6)]);
+    const p = await race(t, late, null);
+    assert.deepEqual([p.result.place, p.result.seconds, p.stats.money], [6, null, prizeFor(ROUND, 6)]);
   });
 
   test('upgrades and shoes need enough money', async (t) => {
@@ -143,12 +144,12 @@ describe('game', { concurrency: true, timeout: 30000 }, () => {
     assert.deepEqual([rich.stats.money, rich.stats.treadmill, rich.stats.shoes], [3, 2, 1]);
   });
 
-  test('every round has slower and faster bots, and one upgrade gets you to 1st', () => {
-    for (let round = 1; round <= ROUNDS; round++) {
+  test('every round has slower and faster bots, and training a bit more gets you to 1st', () => {
+    for (let round = 1; round <= 60; round++) {
       const bots = botsFor(round);
       assert.equal(new Set(bots.map((b) => b.name)).size, 5);
-      assert.equal(placeAtSpeed(bots, treadmillTop(round)), 4);
-      assert.equal(placeAtSpeed(bots, treadmillTop(round + 1)), 1);
+      assert.equal(placeAtSpeed(bots, botSpeed(round)), 4);
+      assert.equal(placeAtSpeed(bots, botSpeed(round + 1)), 1);
       for (let place = 2; place <= 6; place++) assert.ok(prizeFor(round, place) < prizeFor(round, place - 1));
       assert.ok(trainPerSecond(round + 1) > trainPerSecond(round));
       const races = treadmillCost(round) / prizeFor(round, 4);

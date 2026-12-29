@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import {
-  WORLD, TRACK, FINISH_Z, RACE_LENGTH, RACE_PAD, TREADMILL, TREADMILLS, MAX_TREADMILL, SHOES, PLACES, START_SPEED,
-  runSpeed, walkSpeed, treadmillTop, treadmillCost, prizeFor, botsFor, onTreadmill, clampMove,
+  WORLD, TRACK, FINISH_Z, RACE_LENGTH, RACE_PAD, TREADMILL, TREADMILLS, TRAIN_BONUS, SHOES, PLACES, START_SPEED,
+  runSpeed, walkSpeed, treadmillCost, prizeFor, onTreadmill, clampMove,
 } from './rules.js';
 import { paint, box, label, discard, createRunner } from './models.js';
 
 const $ = (id) => document.getElementById(id);
-const format = (n) => (n < 10000 ? String(Math.floor(n))
+const format = (n) => (n < 10000 ? String(Math.floor(n)) : n >= 1e15 ? n.toExponential(1)
   : new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n));
 
 // ---------- Saved progress (kept in this browser) ----------
@@ -197,7 +197,7 @@ function showResult(m) {
     return li;
   }));
   $('resultUnlock').textContent = m.nextRound ? `Round ${m.round + 1} unlocked: faster bots, bigger prizes!`
-    : m.place > 1 ? 'Upgrade your treadmill and train to come 1st' : 'You beat the fastest bots in the game!';
+    : m.place > 1 ? 'Train more or upgrade your treadmill to come 1st' : '';
   $('result').hidden = false;
   $('closeResult').focus();
 }
@@ -267,13 +267,11 @@ function showStats() {
   $('money').textContent = `$${format(stats.money)}`;
   $('speed').textContent = `${mySpeed().toFixed(1)} m/s`;
   $('round').textContent = `Round ${stats.round}, 1st wins $${format(prizeFor(stats.round, 1))}`;
-  treadmillPaint.color.set(LEVEL_COLORS[stats.treadmill - 1]);
-  const maxed = stats.treadmill >= MAX_TREADMILL;
+  treadmillPaint.color.set(LEVEL_COLORS[(stats.treadmill - 1) % LEVEL_COLORS.length]);
   const cost = treadmillCost(stats.treadmill);
-  const top = (level) => treadmillTop(level).toFixed(1);
-  $('treadmill').disabled = maxed || stats.money < cost;
-  fillButton($('treadmill'), maxed ? 'Best treadmill' : `Upgrade treadmill $${format(cost)}`,
-    maxed ? `Trains up to ${top(stats.treadmill)} m/s` : `Trains up to ${top(stats.treadmill + 1)} m/s, now ${top(stats.treadmill)}`);
+  $('treadmill').disabled = stats.money < cost;
+  fillButton($('treadmill'), `Upgrade treadmill $${format(cost)}`,
+    `Level ${stats.treadmill} to ${stats.treadmill + 1}, train ${Math.round((TRAIN_BONUS - 1) * 100)}% faster`);
   const next = SHOES[stats.shoes + 1];
   $('shoes').disabled = !next || stats.money < next.cost;
   fillButton($('shoes'), next ? `${next.name} $${format(next.cost)}` : 'Best shoes',
@@ -305,8 +303,6 @@ function showBanner() {
     const place = race.bots.filter((b) => Math.min(RACE_LENGTH + 5, b.speed * raceTime()) > dist).length;
     count = wait > 0 ? String(Math.ceil(wait)) : wait > -0.8 ? 'GO!' : '';
     text = wait > 0 ? 'Get ready!' : `${PLACES[place]} place, ${Math.floor(dist)} of ${RACE_LENGTH}m`;
-  } else if (stats.speed >= treadmillTop(stats.treadmill) - 0.001) {
-    text = stats.treadmill < MAX_TREADMILL ? 'Treadmill maxed! Win money to upgrade' : 'You are at top speed!';
   } else text = onTreadmill(me.x, me.z) ? 'Training! Stay here to get faster' : 'Step on a treadmill to train';
   $('count').textContent = count;
   $('banner').textContent = text;
@@ -467,7 +463,7 @@ renderer.setAnimationLoop((now) => {
     if (target.isTraining) pace = Math.max(pace, target.speed);
     poseRunner(runner, pace * 3, dt);
   }
-  beltMap.offset.y = (beltMap.offset.y + dt * (1 + stats.treadmill * 0.35)) % 1;
+  beltMap.offset.y = (beltMap.offset.y + dt * Math.min(6, 1 + stats.treadmill * 0.35)) % 1;
 
   const distance = 13;
   camera.position.set(

@@ -4,10 +4,10 @@
 // ---------- Getting faster ----------
 
 export const START_SPEED = 5;
-export const MAX_TREADMILL = 12;
-// The fastest each treadmill level can make you, before shoes
-export const treadmillTop = (level) => 6 * 1.14 ** (level - 1);
-export const trainPerSecond = (level) => 0.08 * 1.15 ** (level - 1);
+// There is no top speed: keep training and you keep getting faster.
+// Each treadmill level trains you 25% quicker than the one before.
+export const TRAIN_BONUS = 1.25;
+export const trainPerSecond = (level) => 0.08 * TRAIN_BONUS ** (level - 1);
 export const treadmillCost = (level) => Math.round(24 * 1.7 ** (level - 1)); // to the next level
 
 // Shoes only help slightly; the treadmill matters most
@@ -26,14 +26,15 @@ export const walkSpeed = (speed, shoes) => Math.min(14, Math.max(8, runSpeed(spe
 // ---------- The 100m race ----------
 
 export const RACE_LENGTH = 100;
-export const ROUNDS = MAX_TREADMILL - 1;
+// Only here to keep saved numbers sane; nobody should ever get this far
+export const SAFETY_CAP = 200;
 const BOT_NAMES = ['Tom', 'Mia', 'Leo', 'Zoe', 'Max', 'Ava', 'Sam', 'Ivy', 'Kai', 'Eva', 'Ben', 'Lily', 'Finn', 'Ruby', 'Jake'];
-// Some bots are slower and some faster than the treadmill level you should have.
-// Come 1st and the next round has faster bots.
+// Come 1st and the next round has bots that are 14% faster. The rounds never end.
+export const botSpeed = (round) => 6 * 1.14 ** (round - 1);
 const BOT_PACE = [0.8, 0.92, 1.04, 1.07, 1.1];
 export const botsFor = (round) => BOT_PACE.map((pace, i) => ({
   name: BOT_NAMES[(round * 5 + i * 4) % BOT_NAMES.length],
-  speed: Math.round(treadmillTop(round) * pace * 100) / 100,
+  speed: Math.round(botSpeed(round) * pace * 100) / 100,
 }));
 
 export const PLACES = ['1st', '2nd', '3rd', '4th', '5th', '6th'];

@@ -4,8 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import {
-  SHOES, MAX_TREADMILL, START_SPEED, ROUNDS, RACE_LENGTH, TRACK, FINISH_Z,
-  runSpeed, walkSpeed, treadmillTop, trainPerSecond, treadmillCost,
+  SHOES, START_SPEED, SAFETY_CAP, RACE_LENGTH, TRACK, FINISH_Z,
+  runSpeed, walkSpeed, trainPerSecond, treadmillCost,
   botsFor, placeAtSpeed, prizeFor, onTreadmill, onRacePad, clampMove,
 } from './public/rules.js';
 
@@ -100,6 +100,7 @@ function startRace(p) {
   teleport(p, TRACK.playerLane, TRACK.startZ);
   p.goAt = Date.now() + COUNTDOWN_MS;
   p.movedAt = p.goAt;
+  p.allowance = 1 + speedOf(p) * 0.1; // very fast runners cover a lot of ground between messages
   p.pingAt = Date.now();
   p.ws.ping(); // measures lag, so a slow connection doesn't cost you places
   send(p, { t: 'race', round: p.round, bots: p.bots, countdown: COUNTDOWN_MS });
@@ -114,7 +115,7 @@ function finishRace(p, now) {
   const place = finished ? placeAtSpeed(bots, speed) : bots.length + 1;
   const prize = prizeFor(round, place);
   p.money += prize;
-  const nextRound = place === 1 && round < ROUNDS;
+  const nextRound = place === 1 && round < SAFETY_CAP;
   if (nextRound) p.round++;
   sendStats(p);
   backToGym(p);
@@ -125,11 +126,11 @@ function finishRace(p, now) {
 
 function buyTreadmill(p) {
   const cost = treadmillCost(p.treadmill);
-  if (p.treadmill >= MAX_TREADMILL || p.money < cost) return;
+  if (p.treadmill >= SAFETY_CAP || p.money < cost) return;
   p.money -= cost;
   p.treadmill++;
   sendStats(p);
-  send(p, { t: 'toast', text: `Treadmill level ${p.treadmill}! Now you can train up to ${treadmillTop(p.treadmill).toFixed(1)} m/s` });
+  send(p, { t: 'toast', text: `Treadmill level ${p.treadmill}! You train faster now` });
 }
 
 function buyShoes(p) {
@@ -153,9 +154,8 @@ setInterval(() => {
   const round = (n) => Math.round(n * 100) / 100;
   for (const p of players.values()) {
     p.isTraining = !p.bots && onTreadmill(p.x, p.z);
-    const limit = treadmillTop(p.treadmill);
-    if (p.isTraining && p.speed < limit) {
-      p.speed = Math.min(limit, p.speed + trainPerSecond(p.treadmill) * dt);
+    if (p.isTraining) {
+      p.speed += trainPerSecond(p.treadmill) * dt;
       p.dirty = true;
     }
     // Every bot has finished, so stop waiting
@@ -189,11 +189,11 @@ function join(ws, m) {
   const save = m.save && typeof m.save === 'object' ? m.save : {};
   const p = {
     id, ws, name, x: (Math.random() - 0.5) * 6, y: 0, z: 22, r: 0,
-    speed: saved(save.speed, START_SPEED, treadmillTop(MAX_TREADMILL)),
-    money: savedInt(save.money, 0, 1e12),
-    treadmill: savedInt(save.treadmill, 1, MAX_TREADMILL),
+    speed: saved(save.speed, START_SPEED, 1e12),
+    money: savedInt(save.money, 0, 1e60),
+    treadmill: savedInt(save.treadmill, 1, SAFETY_CAP),
     shoes: savedInt(save.shoes, 0, SHOES.length - 1),
-    round: savedInt(save.round, 1, ROUNDS),
+    round: savedInt(save.round, 1, SAFETY_CAP),
     bots: null, goAt: 0, lag: 0, pingAt: 0,
     epoch: 0, allowance: 5, movedAt: Date.now(), isTraining: false, dirty: false,
   };
