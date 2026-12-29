@@ -8,8 +8,8 @@ export const TIERS = [
   { name: 'Starter', mult: 1, cost: 0, color: 0x4aa3ff },
   { name: 'Bronze', mult: 3, cost: 50, color: 0xd98a4b },
   { name: 'Gold', mult: 8, cost: 400, color: 0xffc933 },
-  { name: 'Ruby', mult: 15, cost: 3000, color: 0xff4d6d },
-  { name: 'Cosmic', mult: 40, cost: 25000, color: 0xa05bff },
+  { name: 'Ruby', mult: 12, cost: 2000, color: 0xff4d6d },
+  { name: 'Cosmic', mult: 25, cost: 15000, color: 0xa05bff },
 ];
 
 // One treadmill of each kind. The free one sits in the middle, right where new players start
