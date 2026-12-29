@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import {
   TIERS, SHOES, GATES, TRACK, FIRST_PLACE_BONUS, TRAIN_PER_SECOND, MONEY_PER_WIN,
-  SPEED_TRACK, RIVALS, onSpeedTrack, rivalTime, runReward,
+  SPEED_TRACK, RACES, PLACES, onSpeedTrack, placeAtSpeed, raceReward,
   topSpeed, rebirthCost, gainMultiplier, treadmillAt, clampMove,
 } from './public/rules.js';
 
@@ -72,7 +72,7 @@ const sendStats = (p) => {
   p.dirty = false;
   send(p, {
     t: 'stats', speed: Math.floor(p.speed), money: Math.floor(p.money),
-    wins: p.wins, rebirths: p.rebirths, level: p.level, shoes: p.shoes, rivals: p.rivals, pick: p.pick,
+    wins: p.wins, rebirths: p.rebirths, level: p.level, shoes: p.shoes, unlocked: p.unlocked, pick: p.pick,
   });
 };
 
@@ -110,30 +110,44 @@ function move(p, m) {
   }
 }
 
-const toSpeedTrack = (p) => teleport(p, SPEED_TRACK.x + (Math.random() - 0.5) * 8, 8);
+const toSpeedTrack = (p) => teleport(p, SPEED_TRACK.x + 1.5 + Math.random() * 2, 8);
 
-// Choose which unlocked rival to race
-function pickRival(p, n) {
-  if (p.trialAt || !Number.isInteger(n) || n < 0 || n >= RIVALS.length || n > p.rivals) return;
+// Choose which unlocked animal race to run
+function pickRace(p, n) {
+  if (p.trialAt || !Number.isInteger(n) || n < 0 || n > p.unlocked) return;
   p.pick = n;
   p.dirty = true;
 }
 
-// The hardest unlocked rival this player is fast enough to beat
-function suggestRival(p) {
+// The unlocked race that should pay this player the most
+function suggestRace(p) {
   const top = topSpeed(p.speed, p.shoes);
-  pickRival(p, Math.max(0, RIVALS.findLastIndex((r, i) => i <= p.rivals && r.speed < top)));
+  const pay = RACES.slice(0, p.unlocked + 1).map((r) => raceReward(r, placeAtSpeed(r, top), top));
+  pickRace(p, pay.indexOf(Math.max(...pay)));
 }
 
-function endTrial(p, text) {
+// Average speed since the start, which decides the finishing place
+const trialSpeed = (p, now) => SPEED_TRACK.length / Math.max(0.001, (now - p.trialAt) / 1000);
+
+function finishTrial(p, now) {
+  const race = RACES[p.pick];
+  const speed = trialSpeed(p, now);
+  const place = placeAtSpeed(race, speed);
+  const reward = raceReward(race, place, Math.min(speed, topSpeed(p.speed, p.shoes)));
+  p.money += reward;
+  p.dirty = true;
   toSpeedTrack(p);
   send(p, { t: 'trial', running: false });
-  send(p, { t: 'toast', text });
+  send(p, { t: 'toast', text: `${PLACES[place - 1]} place! ${reward ? `+$${reward}` : 'No money this time'}` });
+  if (place === 1 && p.pick === p.unlocked && RACES[p.pick + 1]) {
+    p.unlocked++;
+    send(p, { t: 'toast', text: `${RACES[p.unlocked].name} race unlocked!` });
+    suggestRace(p);
+  }
 }
 
 // Called on every move: crossing the start line starts the clock
 function runTrial(p, now) {
-  const rival = RIVALS[p.pick];
   const dist = SPEED_TRACK.startZ - p.z;
   if (!p.trialAt) {
     if (dist <= 0) return;
@@ -142,21 +156,8 @@ function runTrial(p, now) {
   } else if (dist < 0) {
     p.trialAt = 0;
     send(p, { t: 'trial', running: false });
-  } else if (dist >= SPEED_TRACK.length && !rivalFinished(p, now)) {
-    const seconds = (now - p.trialAt) / 1000;
-    const reward = runReward(rival, Math.min(topSpeed(p.speed, p.shoes), SPEED_TRACK.length / seconds));
-    p.money += reward;
-    p.dirty = true;
-    endTrial(p, `You beat it in ${seconds.toFixed(1)}s! +$${reward}`);
-    if (p.pick === p.rivals) {
-      p.rivals++;
-      suggestRival(p);
-    }
-  }
+  } else if (dist >= SPEED_TRACK.length) finishTrial(p, now);
 }
-
-const rivalFinished = (p, now) =>
-  now - p.trialAt > rivalTime(RIVALS[p.pick]) * 1000;
 
 function rebirth(p) {
   if (p.speed < rebirthCost(p.rebirths)) return;
@@ -192,7 +193,7 @@ function goTo(p, place) {
   else if (place === 'gym') teleport(p, x, 4);
   else if (place === 'speed') {
     toSpeedTrack(p);
-    suggestRival(p);
+    suggestRace(p);
   }
 }
 
@@ -239,9 +240,8 @@ setInterval(() => {
       p.speed += TRAIN_PER_SECOND * TIERS[mill.tier].mult * gainMultiplier(p.rebirths) * dt;
       p.dirty = true;
     }
-    if (p.trialAt && rivalFinished(p, now)) {
-      endTrial(p, `Too slow! You need to beat ${rivalTime(RIVALS[p.pick]).toFixed(1)}s`);
-    }
+    // Every animal has finished, so this player is last
+    if (p.trialAt && trialSpeed(p, now) < RACES[p.pick].animals[0].speed) finishTrial(p, now);
     if (p.dirty && ticks % 3 === 0) sendStats(p);
   }
   ticks++;
@@ -277,7 +277,7 @@ function join(ws, m) {
     money: savedNumber(save.money, 1e12),
     level: savedNumber(save.level, TIERS.length - 1),
     shoes: savedNumber(save.shoes, SHOES.length - 1),
-    rivals: savedNumber(save.rivals, RIVALS.length),
+    unlocked: savedNumber(save.unlocked, RACES.length - 1),
     wins: savedNumber(save.wins, 1e9),
     rebirths: savedNumber(save.rebirths, 100),
     epoch: 0, allowance: 5, movedAt: Date.now(),
@@ -307,7 +307,7 @@ wss.on('connection', (ws) => {
     else if (m.t === 'rebirth') rebirth(player);
     else if (m.t === 'upgrade') upgrade(player);
     else if (m.t === 'shoes') buyShoes(player);
-    else if (m.t === 'pick') pickRival(player, m.rival);
+    else if (m.t === 'pick') pickRace(player, m.race);
     else if (m.t === 'goto') goTo(player, m.place);
   });
   ws.on('close', () => {

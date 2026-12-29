@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {
   GYM, TRACK, TIERS, TIER_X, TREADMILL, TREADMILLS, GATES,
   SHOES, runSpeed, topSpeed, rebirthCost, gainMultiplier, treadmillAt, clampMove,
-  SPEED_TRACK, RIVALS, onSpeedTrack, rivalTime, runReward,
+  SPEED_TRACK, RACES, PACES, PLACES, onSpeedTrack, raceReward,
 } from './rules.js';
 
 const $ = (id) => document.getElementById(id);
@@ -15,8 +15,9 @@ const load = (key) => { try { return JSON.parse(localStorage.getItem(key)); } ca
 const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode */ } };
 const saved = load('running-sim-save');
 let stats = {
-  speed: 0, wins: 0, rebirths: 0, level: 0, shoes: 0, rivals: 0, pick: 0,
-  money: saved?.points ?? 0, // older saves called it points
+  speed: 0, wins: 0, rebirths: 0, level: 0, shoes: 0, pick: 0,
+  money: saved?.points ?? 0, // older saves used these names
+  unlocked: saved?.rivals ?? 0,
   ...saved,
 };
 
@@ -217,14 +218,18 @@ function createRunner(id, name) {
   return runner;
 }
 
-function removeRunner(id) {
-  const runner = runners.get(id);
-  scene.remove(runner.root);
-  runner.root.traverse((o) => {
+function discard(root) {
+  scene.remove(root);
+  root.traverse((o) => {
     if (o.isMesh) o.geometry.dispose();
     o.material?.map?.dispose();
     o.material?.dispose();
   });
+}
+
+function removeRunner(id) {
+  const runner = runners.get(id);
+  discard(runner.root);
   runners.delete(id);
 }
 
@@ -238,16 +243,84 @@ function poseRunner(runner, pace, dt) {
   runner.legs[1].rotation.x = runner.arms[0].rotation.x = -swing;
 }
 
-// The rival only exists in your own browser; the server keeps the real time
-const rival = createRunner(8, 'Rival');
-let trialAt = null;
-const rivalDistance = () => (trialAt === null ? 0
-  : Math.min(SPEED_TRACK.length, RIVALS[stats.pick].speed * (performance.now() - trialAt) / 1000));
+// ---------- Animals ----------
+// They only exist in your own browser; the server keeps the real time
 
-function moveRival(dt) {
-  rival.root.visible = onSpeedTrack(me);
-  Object.assign(rival, { x: SPEED_TRACK.x - 7.5, z: SPEED_TRACK.startZ - rivalDistance() });
-  poseRunner(rival, trialAt === null ? 0 : RIVALS[stats.pick].speed, dt);
+function createAnimal(animal, pace) {
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  body.scale.setScalar(animal.size);
+  root.add(body);
+  const color = paint(animal.color);
+  const accent = paint(animal.accent);
+  const has = (part) => animal.parts.includes(part);
+  const neck = animal.neck ?? 0;
+  const both = (make) => [-1, 1].forEach(make);
+
+  box(1.1, 1, 2.2, color, 0, 1.5, 0, body);
+  if (neck) box(0.5, neck + 0.8, 0.5, color, 0, 2 + neck / 2, -1.05, body);
+  const head = new THREE.Group();
+  head.position.set(0, 2.1 + neck, -1.4);
+  body.add(head);
+  box(0.8, 0.8, 0.8, color, 0, 0, 0, head);
+  box(0.45, 0.35, 0.35, accent, 0, -0.15, -0.5, head);
+  const eye = paint(0x111111);
+  both((s) => box(0.06, 0.16, 0.16, eye, s * 0.42, 0.12, -0.2, head));
+
+  if (has('ears')) both((s) => box(0.22, 0.35, 0.12, accent, s * 0.28, 0.5, 0.1, head));
+  if (has('bigEars')) both((s) => box(0.15, 1, 0.8, accent, s * 0.55, 0, 0.35, head));
+  if (has('horns')) both((s) => { box(0.1, 0.8, 0.1, accent, s * 0.25, 0.7, 0.1, head).rotation.z = -s * 0.35; });
+  if (has('horn')) box(0.12, 0.9, 0.12, accent, 0, 0.8, -0.25, head).rotation.x = -0.35;
+  if (has('trunk')) box(0.25, 1.1, 0.25, color, 0, -0.75, -0.55, head);
+  if (has('mane')) box(1.3, 1.35, 0.45, accent, 0, 0, 0.35, head);
+  if (has('shell')) box(1.5, 0.8, 2, accent, 0, 2, 0.1, body);
+  if (has('wool')) box(1.5, 1.3, 2.4, accent, 0, 1.7, 0.1, body);
+  if (has('stripes')) for (const z of [-0.7, -0.1, 0.5]) box(1.14, 1.04, 0.16, accent, 0, 1.5, z, body);
+  if (has('tail')) box(0.18, 0.18, 0.9, accent, 0, 1.8, 1.45, body).rotation.x = 0.5;
+  const wings = has('wings') ? [-1, 1].map((s) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(s * 0.5, 2, 0);
+    box(1.8, 0.1, 1.1, accent, s * 0.9, 0, 0, pivot);
+    body.add(pivot);
+    return pivot;
+  }) : [];
+  const legs = [[-0.36, -0.8], [0.36, -0.8], [-0.36, 0.8], [0.36, 0.8]].map(([x, z]) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(x, 1.05, z);
+    box(0.32, 1.05, 0.32, color, 0, -0.52, 0, pivot);
+    body.add(pivot);
+    return pivot;
+  });
+  const tag = label([animal.name, `${pace}, ${animal.speed} m/s`], 0.75);
+  tag.position.y = (3 + neck) * animal.size + 1.2;
+  root.add(tag);
+  scene.add(root);
+  return { root, legs, wings, speed: animal.speed, phase: 0 };
+}
+
+let trialAt = null;
+let animals = [];
+let animalsFor = -1;
+const LANES = [-7.5, -2.5, 7.5];
+const animalDistance = (animal) => (trialAt === null ? 0
+  : Math.min(SPEED_TRACK.length, animal.speed * (performance.now() - trialAt) / 1000));
+
+function moveAnimals(dt) {
+  if (animalsFor !== stats.pick) {
+    animals.forEach((a) => discard(a.root));
+    animals = RACES[stats.pick].animals.map((a, i) => createAnimal(a, PACES[i]));
+    animalsFor = stats.pick;
+  }
+  animals.forEach((animal, i) => {
+    const dist = animalDistance(animal);
+    animal.root.visible = onSpeedTrack(me);
+    animal.root.position.set(SPEED_TRACK.x + LANES[i], 0, SPEED_TRACK.startZ - 1.5 - dist);
+    animal.phase += dt * Math.min(26, 6 + animal.speed * 0.35);
+    const running = dist > 0 && dist < SPEED_TRACK.length;
+    const swing = running ? Math.sin(animal.phase) * 0.8 : 0;
+    animal.legs.forEach((leg, n) => { leg.rotation.x = n === 0 || n === 3 ? swing : -swing; });
+    animal.wings.forEach((wing, n) => { wing.rotation.z = (n ? 1 : -1) * (0.3 + swing * 0.6); });
+  });
 }
 
 // ---------- Connection ----------
@@ -293,7 +366,7 @@ function handle(m) {
     me.x = m.x;
     me.z = m.z;
   } else if (m.t === 'stats') {
-    stats = { speed: m.speed, money: m.money, wins: m.wins, rebirths: m.rebirths, level: m.level, shoes: m.shoes, rivals: m.rivals, pick: m.pick };
+    stats = { speed: m.speed, money: m.money, wins: m.wins, rebirths: m.rebirths, level: m.level, shoes: m.shoes, unlocked: m.unlocked, pick: m.pick };
     store('running-sim-save', stats);
     showStats();
   } else if (m.t === 'trial') trialAt = m.running ? performance.now() : null;
@@ -356,19 +429,20 @@ function showBoard(list) {
 }
 
 function showSpeedTrack() {
-  const target = RIVALS[stats.pick];
+  const animalRace = RACES[stats.pick];
   $('picker').hidden = trialAt !== null;
   $('easier').disabled = stats.pick === 0;
-  $('harder').disabled = stats.pick >= Math.min(stats.rivals, RIVALS.length - 1);
-  const mine = Math.floor(topSpeed(stats.speed, stats.shoes) * 10) / 10;
+  $('harder').disabled = stats.pick >= stats.unlocked;
   $('race').className = trialAt === null ? '' : 'go';
   if (trialAt === null) {
-    $('race').textContent = `Rival ${stats.pick + 1} of ${RIVALS.length}: beat ${rivalTime(target).toFixed(1)}s`;
-    $('hint').textContent = `You run ${mine} m/s, rival runs ${target.speed}. ${mine > target.speed
-      ? `Win about $${format(runReward(target, mine))}` : 'Train more to win'}`;
+    const mine = Math.floor(topSpeed(stats.speed, stats.shoes) * 10) / 10;
+    const pay = [1, 2, 3].map((place) => `${PLACES[place - 1]} $${format(raceReward(animalRace, place, mine))}`);
+    $('race').textContent = `${animalRace.name} race (${stats.pick + 1} of ${RACES.length})`;
+    $('hint').textContent = `You run ${mine} m/s\n${pay.join('  ')}`;
   } else {
-    const dist = Math.max(0, Math.floor(SPEED_TRACK.startZ - me.z));
-    $('race').textContent = `You ${dist}m - Rival ${Math.floor(rivalDistance())}m`;
+    const dist = Math.max(0, SPEED_TRACK.startZ - me.z);
+    const ahead = animals.filter((a) => animalDistance(a) > dist).length;
+    $('race').textContent = `${PLACES[ahead]} place - ${Math.floor(dist)}m of ${SPEED_TRACK.length}m`;
     $('hint').textContent = '';
   }
   $('hint').hidden = !$('hint').textContent;
@@ -463,8 +537,8 @@ button('toGym', () => { faceTrack('gym'); yaw = Math.PI; });
 button('toStart', () => faceTrack('start'));
 button('rebirth', () => send({ t: 'rebirth' }));
 button('toSpeed', () => faceTrack('speed'));
-button('easier', () => send({ t: 'pick', rival: stats.pick - 1 }));
-button('harder', () => send({ t: 'pick', rival: stats.pick + 1 }));
+button('easier', () => send({ t: 'pick', race: stats.pick - 1 }));
+button('harder', () => send({ t: 'pick', race: stats.pick + 1 }));
 button('upgrade', () => send({ t: 'upgrade' }));
 button('shoes', () => send({ t: 'shoes' }));
 button('jump', jump);
@@ -521,7 +595,7 @@ renderer.setAnimationLoop((now) => {
     }
     showRace();
   }
-  moveRival(dt);
+  moveAnimals(dt);
 
   for (const [id, runner] of runners) {
     const target = runner.target;

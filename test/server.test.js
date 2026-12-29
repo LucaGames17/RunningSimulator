@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import WebSocket from 'ws';
-import { TREADMILLS, TIERS, SHOES, topSpeed, MONEY_PER_WIN, RIVALS, runSpeed, runReward } from '../public/rules.js';
+import { TREADMILLS, TIERS, SHOES, topSpeed, MONEY_PER_WIN, RACES, runSpeed, placeAtSpeed, raceReward } from '../public/rules.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -135,17 +135,16 @@ test('upgrades need enough money, spend them, and unlock the treadmill', async (
   assert.ok(rich.stats.speed > 0);
 });
 
-test('a beaten rival can be raced again for money', async (t) => {
+test('coming 2nd pays half and does not unlock the next race', async (t) => {
   const port = await startServer(t);
-  const p = await join(t, port, 'Again', { speed: 1e6, rivals: 3 });
+  const p = await join(t, port, 'Second', { speed: 1e6, unlocked: 4 });
   p.send({ t: 'goto', place: 'speed' });
   await sleep(300);
-  p.send({ t: 'pick', rival: 0 });
+  p.send({ t: 'pick', race: 4 });
   await sleep(300);
-  await p.walk(p.x, -301, runSpeed(1e6) * 0.9);
+  await p.walk(p.x, -301, 66); // between the Antelope (60) and the Cheetah (72)
   await sleep(300);
-  assert.ok(p.stats.money > 0);
-  assert.equal(p.stats.rivals, 3);
+  assert.deepEqual([p.stats.money, p.stats.unlocked], [RACES[4].money / 2, 4]);
 });
 
 test('shoes need enough money and are bought one at a time', async (t) => {
@@ -169,29 +168,35 @@ test('there are five treadmills, one of each kind', () => {
   assert.deepEqual(TREADMILLS.map((m) => m.tier), [0, 1, 2, 3, 4]);
 });
 
-test('a brand-new player can beat the first rival', () => {
-  assert.ok(runSpeed(0) > RIVALS[0].speed * 1.1);
+test('a brand-new player comes 2nd in the first race, and 4th pays nothing', () => {
+  assert.equal(placeAtSpeed(RACES[0], runSpeed(0)), 2);
+  assert.ok(raceReward(RACES[0], 3, 10) > 0);
+  assert.equal(raceReward(RACES[0], 4, 10), 0);
+  for (const race of RACES) {
+    const speeds = race.animals.map((a) => a.speed);
+    assert.deepEqual(speeds, [...speeds].sort((x, y) => x - y), 'listed slow, medium, fast');
+  }
 });
 
-test('the speed track rewards beating the rival, and only that', async (t) => {
+test('1st place pays and unlocks the next race, last place does not', async (t) => {
   // A group race is running at the same time and must not be affected
   const port = await startServer(t, { WAIT_SECONDS: '0.2', RACE_SECONDS: '30' });
   const fast = await join(t, port, 'Fast', { speed: 1e6 });
-  const slow = await join(t, port, 'Slow', { rivals: 7 });
+  const slow = await join(t, port, 'Slow', { unlocked: 5 });
   fast.send({ t: 'goto', place: 'speed' });
   slow.send({ t: 'goto', place: 'speed' });
   await sleep(400);
   assert.ok(fast.x > 100 && slow.x > 100);
-  slow.send({ t: 'pick', rival: 7 });
-  fast.send({ t: 'pick', rival: 5 }); // still locked
+  slow.send({ t: 'pick', race: 5 });
+  fast.send({ t: 'pick', race: 3 }); // still locked
   await sleep(300);
-  assert.deepEqual([slow.stats.pick, fast.stats.pick], [7, 0]);
+  assert.deepEqual([slow.stats.pick, fast.stats.pick], [5, 0]);
   await Promise.all([fast.walk(fast.x, -301, runSpeed(1e6) * 0.9), slow.walk(slow.x, -5)]);
-  await sleep(1500);
-  assert.deepEqual([fast.stats.rivals, fast.stats.pick, fast.stats.wins], [1, 1, 0]);
-  const most = runReward(RIVALS[0], runSpeed(1e6));
-  assert.ok(fast.stats.money > 2 * RIVALS[0].money && fast.stats.money <= most, `won ${fast.stats.money}`);
-  assert.deepEqual([slow.stats.rivals, slow.stats.money], [7, 0]);
+  await sleep(2500);
+  assert.deepEqual([fast.stats.unlocked, fast.stats.wins], [1, 0]);
+  const most = raceReward(RACES[0], 1, runSpeed(1e6));
+  assert.ok(fast.stats.money > 2 * RACES[0].money && fast.stats.money <= most, `won ${fast.stats.money}`);
+  assert.deepEqual([slow.stats.unlocked, slow.stats.money], [5, 0]);
   assert.ok(fast.z === 8 && slow.z === 8, 'both return to the start');
 });
 
