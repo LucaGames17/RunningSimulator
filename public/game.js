@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {
   GYM, TRACK, TIERS, TIER_X, TREADMILL, TREADMILLS, GATES,
   runSpeed, rebirthCost, gainMultiplier, treadmillAt, clampMove,
-  SPEED_TRACK, RIVALS, onSpeedTrack,
+  SPEED_TRACK, RIVALS, onSpeedTrack, rivalTime, runReward,
 } from './rules.js';
 
 const $ = (id) => document.getElementById(id);
@@ -13,7 +13,12 @@ const format = (n) => (n < 10000 ? String(Math.floor(n))
 
 const load = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
 const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode */ } };
-let stats = { speed: 0, points: 0, wins: 0, rebirths: 0, level: 0, rivals: 0, ...load('running-sim-save') };
+const saved = load('running-sim-save');
+let stats = {
+  speed: 0, wins: 0, rebirths: 0, level: 0, rivals: 0, pick: 0,
+  money: saved?.points ?? 0, // older saves called it points
+  ...saved,
+};
 
 // ---------- Scene ----------
 
@@ -172,7 +177,7 @@ for (const mill of TREADMILLS) {
   box(TREADMILL.width, 1, 0.4, material, 0, 3.2, -3.2, group);
 }
 TIERS.forEach((tier, i) => {
-  const sign = label([`${tier.name} x${tier.mult}`, tier.cost ? `${format(tier.cost)} points` : 'Free'], 1.7);
+  const sign = label([`${tier.name} x${tier.mult}`, tier.cost ? `$${format(tier.cost)}` : 'Free'], 1.7);
   sign.position.set(TIER_X[i], 7, 8);
   scene.add(sign);
 });
@@ -233,13 +238,13 @@ function poseRunner(runner, pace, dt) {
 // The rival only exists in your own browser; the server keeps the real time
 const rival = createRunner(8, 'Rival');
 let trialAt = null;
-const rivalDistance = () => (trialAt === null || !RIVALS[stats.rivals] ? 0
-  : Math.min(SPEED_TRACK.length, RIVALS[stats.rivals].speed * (performance.now() - trialAt) / 1000));
+const rivalDistance = () => (trialAt === null ? 0
+  : Math.min(SPEED_TRACK.length, RIVALS[stats.pick].speed * (performance.now() - trialAt) / 1000));
 
 function moveRival(dt) {
-  rival.root.visible = onSpeedTrack(me) && stats.rivals < RIVALS.length;
+  rival.root.visible = onSpeedTrack(me);
   Object.assign(rival, { x: SPEED_TRACK.x - 7.5, z: SPEED_TRACK.startZ - rivalDistance() });
-  poseRunner(rival, trialAt === null ? 0 : RIVALS[stats.rivals]?.speed ?? 0, dt);
+  poseRunner(rival, trialAt === null ? 0 : RIVALS[stats.pick].speed, dt);
 }
 
 // ---------- Connection ----------
@@ -285,7 +290,7 @@ function handle(m) {
     me.x = m.x;
     me.z = m.z;
   } else if (m.t === 'stats') {
-    stats = { speed: m.speed, points: m.points, wins: m.wins, rebirths: m.rebirths, level: m.level, rivals: m.rivals };
+    stats = { speed: m.speed, money: m.money, wins: m.wins, rebirths: m.rebirths, level: m.level, rivals: m.rivals, pick: m.pick };
     store('running-sim-save', stats);
     showStats();
   } else if (m.t === 'trial') trialAt = m.running ? performance.now() : null;
@@ -316,12 +321,12 @@ function handle(m) {
 
 function showStats() {
   $('speed').textContent = format(stats.speed);
-  $('points').textContent = format(stats.points);
+  $('money').textContent = `$${format(stats.money)}`;
   $('wins').textContent = format(stats.wins);
   $('rebirths').textContent = stats.rebirths;
   const next = TIERS[stats.level + 1];
-  $('upgrade').disabled = !next || stats.points < next.cost;
-  $('upgrade').textContent = next ? `Upgrade to ${next.name} (${format(next.cost)} points)` : 'Best treadmill unlocked';
+  $('upgrade').disabled = !next || stats.money < next.cost;
+  $('upgrade').textContent = next ? `Upgrade to ${next.name} ($${format(next.cost)})` : 'Best treadmill unlocked';
   const cost = rebirthCost(stats.rebirths);
   $('rebirth').disabled = stats.speed < cost;
   $('rebirth').textContent = `Rebirth (${format(cost)} speed)`;
@@ -343,16 +348,16 @@ function showBoard(list) {
 }
 
 function showSpeedTrack() {
-  const target = RIVALS[stats.rivals];
+  const target = RIVALS[stats.pick];
+  $('picker').hidden = trialAt !== null;
+  $('easier').disabled = stats.pick === 0;
+  $('harder').disabled = stats.pick >= Math.min(stats.rivals, RIVALS.length - 1);
   const mine = Math.floor(runSpeed(stats.speed) * 10) / 10;
   $('race').className = trialAt === null ? '' : 'go';
-  if (!target) {
-    $('race').textContent = 'All rivals beaten!';
-    $('hint').textContent = `You run ${mine} m/s. Nobody left can catch you`;
-  } else if (trialAt === null) {
-    $('race').textContent = `Rival ${stats.rivals + 1} of ${RIVALS.length}: ${target.speed} m/s`;
-    $('hint').textContent = `You run ${mine} m/s. ${mine > target.speed
-      ? `Run to the finish to win ${format(target.points)} points` : 'Train more to beat this rival'}`;
+  if (trialAt === null) {
+    $('race').textContent = `Rival ${stats.pick + 1} of ${RIVALS.length}: beat ${rivalTime(target).toFixed(1)}s`;
+    $('hint').textContent = `You run ${mine} m/s, rival runs ${target.speed}. ${mine > target.speed
+      ? `Win about $${format(runReward(target, mine))}` : 'Train more to win'}`;
   } else {
     const dist = Math.max(0, Math.floor(SPEED_TRACK.startZ - me.z));
     $('race').textContent = `You ${dist}m - Rival ${Math.floor(rivalDistance())}m`;
@@ -363,6 +368,7 @@ function showSpeedTrack() {
 
 function showRace() {
   if (onSpeedTrack(me)) return showSpeedTrack();
+  $('picker').hidden = true;
   const left = Math.max(0, Math.ceil((race.endsAt - performance.now()) / 1000));
   const running = race.phase === 'run';
   $('race').className = running ? 'go' : '';
@@ -449,6 +455,8 @@ button('toGym', () => { faceTrack('gym'); yaw = Math.PI; });
 button('toStart', () => faceTrack('start'));
 button('rebirth', () => send({ t: 'rebirth' }));
 button('toSpeed', () => faceTrack('speed'));
+button('easier', () => send({ t: 'pick', rival: stats.pick - 1 }));
+button('harder', () => send({ t: 'pick', rival: stats.pick + 1 }));
 button('upgrade', () => send({ t: 'upgrade' }));
 button('jump', jump);
 

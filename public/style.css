@@ -7,6 +7,7 @@ body { font-family: ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif; 
 #stats { position: absolute; left: 16px; top: 16px; font-size: 17px; line-height: 1.5; }
 #stats b { font-size: 25px; color: #ffe14d; }
 #race { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); padding: 8px 18px; border-radius: 12px; background: #14213dcc; font-size: 20px; font-weight: 700; white-space: nowrap; }
+#picker { position: absolute; top: 68px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; }
 #race.go { background: #1c9a4bdd; }
 #board { position: absolute; right: 16px; top: 16px; margin: 0; padding: 10px 14px 10px 34px; min-width: 190px; border-radius: 12px; background: #14213db0; font-size: 14px; line-height: 1.6; }
 #board span { float: right; margin-left: 14px; color: #ffe14d; }
@@ -33,7 +34,8 @@ button:disabled { background: #59647a; cursor: default; filter: none; }
 @media (max-width: 700px) {
   #race { top: 172px; font-size: 16px; }
   #hint { bottom: 170px; }
-  #toasts { top: 220px; }
+  #picker { top: 216px; }
+  #toasts { top: 270px; }
   #board { font-size: 12px; min-width: 150px; }
   button { padding: 11px 11px; font-size: 14px; }
 }

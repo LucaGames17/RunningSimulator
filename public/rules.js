@@ -3,7 +3,7 @@
 export const GYM = { minX: -42, maxX: 42, minZ: -10, maxZ: 48 };
 export const TRACK = { halfWidth: 15, startZ: -10, length: 2020 };
 
-// cost = points you spend to upgrade to it. Upgrades are bought in order.
+// cost = money you spend to upgrade to it. Upgrades are bought in order.
 export const TIERS = [
   { name: 'Starter', mult: 1, cost: 0, color: 0x4aa3ff },
   { name: 'Bronze', mult: 3, cost: 200, color: 0xd98a4b },
@@ -29,24 +29,27 @@ export const GATES = [
   { at: 1600, wins: 60 },
   { at: 2000, wins: 120 },
 ];
-// Speed track: outrun a rival who runs at a set speed (metres per second).
-// Each one can be beaten once, in order.
+// Speed track: beat the time of a rival who runs at a set speed (metres per
+// second). Beating one unlocks the next, and they can be raced again for money.
 export const SPEED_TRACK = { x: 200, halfWidth: 10, startZ: 0, backZ: 12, length: 300 };
 export const RIVALS = [
-  { speed: 14, points: 100 },
-  { speed: 20, points: 250 },
-  { speed: 28, points: 600 },
-  { speed: 36, points: 1500 },
-  { speed: 45, points: 4000 },
-  { speed: 55, points: 10000 },
-  { speed: 70, points: 30000 },
-  { speed: 90, points: 100000 },
+  { speed: 14, money: 25 },
+  { speed: 20, money: 50 },
+  { speed: 28, money: 100 },
+  { speed: 36, money: 200 },
+  { speed: 45, money: 400 },
+  { speed: 55, money: 900 },
+  { speed: 70, money: 2500 },
+  { speed: 90, money: 8000 },
 ];
+export const rivalTime = (rival) => SPEED_TRACK.length / rival.speed;
+// The faster you run, the more you win
+export const runReward = (rival, speed) => Math.floor(rival.money * Math.max(1, speed / rival.speed));
 export const onSpeedTrack = (p) => p.x > 100;
 
 export const FIRST_PLACE_BONUS = 5;
-export const TRAIN_PER_SECOND = 4; // speed, and the same amount of points
-export const POINTS_PER_WIN = 50;
+export const TRAIN_PER_SECOND = 4;
+export const MONEY_PER_WIN = 50;
 
 // How fast you actually move for a given Speed stat
 export const runSpeed = (speed) => 10 + 6 * Math.log2(1 + speed / 50);
