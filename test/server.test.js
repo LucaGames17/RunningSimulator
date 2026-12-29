@@ -61,7 +61,7 @@ describe('game', { concurrency: true, timeout: 30000 }, () => {
   test('serves the game but nothing outside public', async (t) => {
     const port = await startServer(t);
     const get = (path) => fetch(`http://localhost:${port}${path}`).then((r) => r.status);
-    for (const path of ['/', '/game.js', '/models.js', '/vendor/three.module.js']) assert.equal(await get(path), 200);
+    for (const path of ['/', '/game.js', '/models.js', '/scene.js', '/vendor/three.module.js']) assert.equal(await get(path), 200);
     assert.equal(await get('/..%2fserver.js'), 404);
     assert.equal(await get('/%'), 404);
   });

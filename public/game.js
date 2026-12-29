@@ -1,9 +1,9 @@
-import * as THREE from 'three';
 import {
-  WORLD, TRACK, FINISH_Z, RACE_LENGTH, RACE_PAD, TREADMILL, TREADMILLS, TRAIN_BONUS, SHOES, PLACES, START_SPEED,
+  TRACK, FINISH_Z, RACE_LENGTH, TRAIN_BONUS, SHOES, PLACES, START_SPEED,
   runSpeed, walkSpeed, treadmillCost, prizeFor, onTreadmill, clampMove,
 } from './rules.js';
-import { paint, box, label, discard, createRunner } from './models.js';
+import { discard, createRunner, poseRunner } from './models.js';
+import { renderer, scene, camera, treadmillPaint, LEVEL_COLORS, updateScene, throwConfetti } from './scene.js';
 
 const $ = (id) => document.getElementById(id);
 const format = (n) => (n < 10000 ? String(Math.floor(n)) : n >= 1e15 ? n.toExponential(1)
@@ -16,125 +16,6 @@ const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(v
 let stats = { speed: START_SPEED, money: 0, treadmill: 1, shoes: 0, round: 1, ...load('runner3-save') };
 const mySpeed = () => runSpeed(stats.speed, stats.shoes);
 
-// ---------- Scene ----------
-
-const SKY = 0x8ecbff;
-const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(SKY);
-scene.fog = new THREE.Fog(SKY, 150, 420);
-const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 600);
-scene.add(new THREE.HemisphereLight(0xffffff, 0x8a9a80, 2.2));
-const sun = new THREE.DirectionalLight(0xffffff, 1.8);
-sun.position.set(30, 60, 20);
-scene.add(sun);
-
-function resize() {
-  renderer.setSize(innerWidth, innerHeight, false);
-  camera.aspect = innerWidth / innerHeight;
-  camera.updateProjectionMatrix();
-}
-addEventListener('resize', resize);
-resize();
-
-const white = paint(0xffffff);
-const navy = paint(0x24466f);
-box(700, 1, 700, paint(0x5fb35c), 0, -1.1, -100, scene);
-
-// Gym. The back wall is far enough behind you to leave room for the camera
-const BACK_WALL = WORLD.maxZ + 16;
-{
-  const width = WORLD.maxX - WORLD.minX + 6;
-  box(width, 1, BACK_WALL, paint(0xd9e2ec), 0, -0.5, BACK_WALL / 2, scene);
-  box(width + 2, 6, 1, navy, 0, 3, BACK_WALL, scene);
-  for (const s of [-1, 1]) box(1, 6, BACK_WALL, navy, s * (width / 2 + 0.5), 3, BACK_WALL / 2, scene);
-}
-const LEVEL_COLORS = [0x4aa3ff, 0x2fc9a0, 0x7ac943, 0xffc933, 0xff9130, 0xff4d6d, 0xe04fd0, 0xa05bff, 0x5b6cff, 0x35e0ff, 0xffffff, 0xffe14d];
-const treadmillPaint = paint(LEVEL_COLORS[0]);
-const beltCanvas = document.createElement('canvas');
-beltCanvas.width = beltCanvas.height = 64;
-const beltCtx = beltCanvas.getContext('2d');
-beltCtx.fillStyle = '#262b36';
-beltCtx.fillRect(0, 0, 64, 64);
-beltCtx.fillStyle = '#515a70';
-beltCtx.fillRect(0, 0, 64, 12);
-const beltMap = new THREE.CanvasTexture(beltCanvas);
-beltMap.wrapS = beltMap.wrapT = THREE.RepeatWrapping;
-beltMap.repeat.set(1, 4);
-beltMap.colorSpace = THREE.SRGBColorSpace;
-{
-  const beltPaint = new THREE.MeshLambertMaterial({ map: beltMap });
-  for (const { x, z } of TREADMILLS) {
-    const g = new THREE.Group();
-    g.position.set(x, 0, z);
-    scene.add(g);
-    box(TREADMILL.width, 0.3, TREADMILL.depth, treadmillPaint, 0, 0.1, 0, g);
-    const belt = new THREE.Mesh(new THREE.PlaneGeometry(TREADMILL.width - 1.4, TREADMILL.depth - 0.4), beltPaint);
-    belt.rotation.x = -Math.PI / 2;
-    belt.position.y = 0.27;
-    g.add(belt);
-    for (const s of [-1, 1]) box(0.3, 3, 0.3, treadmillPaint, s * 2.7, 1.6, -3.2, g);
-    box(TREADMILL.width, 1, 0.4, treadmillPaint, 0, 3.2, -3.2, g);
-    const sign = label(['Treadmill'], 1.1);
-    sign.position.set(0, 5, -3.2);
-    g.add(sign);
-  }
-}
-
-// Track, from the gym door to past the finish
-{
-  const end = FINISH_Z - 20;
-  const width = TRACK.halfWidth * 2;
-  box(width + 2, 0.1, -end, paint(0xc8553d), 0, -0.05, end / 2, scene);
-  for (let i = -3; i <= 3; i++) box(0.2, 0.04, RACE_LENGTH + 15, white, i * 5, 0.02, (TRACK.startZ + end) / 2 + 2.5, scene);
-  box(width, 0.05, 0.7, white, 0, 0.03, TRACK.startZ - 1, scene);
-  for (const s of [-1, 1]) box(1, 9, 1, navy, s * 16.5, 4.5, FINISH_Z - 1, scene);
-  for (let i = 0; i < 17; i++) {
-    for (let j = 0; j < 2; j++) box(2, 1, 0.8, paint((i + j) % 2 ? 0x111111 : 0xffffff), (i - 8) * 2, 8 + j, FINISH_Z - 1, scene);
-  }
-  const sign = label(['FINISH'], 3.5);
-  sign.position.set(0, 11.5, FINISH_Z - 1);
-  scene.add(sign);
-  for (let d = 25; d < RACE_LENGTH; d += 25) {
-    const marker = label([`${d}m`], 1.6);
-    marker.position.set(TRACK.halfWidth + 2.5, 2, TRACK.startZ - d);
-    scene.add(marker);
-  }
-}
-
-// Stands full of fans
-{
-  const fans = new THREE.InstancedMesh(new THREE.BoxGeometry(0.9, 1.3, 0.9), new THREE.MeshLambertMaterial(), 420);
-  const matrix = new THREE.Matrix4();
-  const color = new THREE.Color();
-  for (const s of [-1, 1]) {
-    for (let row = 0; row < 3; row++) box(3, 1.5 * (row + 1), RACE_LENGTH, paint(0xaab6c4), s * (21 + row * 3), 0.75 * (row + 1), TRACK.startZ - RACE_LENGTH / 2, scene);
-  }
-  for (let i = 0; i < fans.count; i++) {
-    const row = i % 3;
-    const side = i % 2 ? 1 : -1;
-    fans.setMatrixAt(i, matrix.makeTranslation(side * (21 + row * 3), 1.5 * (row + 1) + 0.6, TRACK.startZ - 1 - Math.floor(i / 6) * 1.4 - Math.random() * 0.4));
-    fans.setColorAt(i, color.setHSL(Math.random(), 0.7, 0.6));
-  }
-  fans.frustumCulled = false;
-  scene.add(fans);
-}
-
-// The rectangle you walk into to race
-const padPaint = new THREE.MeshBasicMaterial({ color: 0x35ff7a, transparent: true, opacity: 0.85 });
-const raceSign = label(['RACE', 'Walk in to start'], 1.5, '#b9ffc0');
-{
-  const { x, z, width, depth } = RACE_PAD;
-  box(width, 0.08, depth, padPaint, x, 0.06, z, scene);
-  for (const s of [-1, 1]) {
-    box(width, 0.12, 0.3, white, x, 0.08, z + s * depth / 2, scene);
-    box(0.3, 0.12, depth, white, x + s * width / 2, 0.08, z, scene);
-  }
-  raceSign.position.set(x, 5.5, z);
-  scene.add(raceSign);
-}
-
 // ---------- State ----------
 
 let ws;
@@ -143,7 +24,7 @@ let epoch = 0;
 let playerName = '';
 let full = false;
 let yaw = 0;
-let pitch = 0.32;
+let pitch = 0.28;
 const runners = new Map();
 const me = { x: 0, y: 0, z: 22, r: 0, vy: 0, pace: 0 };
 let race = null; // { goAt, bots: [{ runner, speed }] }
@@ -199,6 +80,7 @@ function showResult(m) {
   $('resultUnlock').textContent = m.nextRound ? `Round ${m.round + 1} unlocked: faster bots, bigger prizes!`
     : m.place > 1 ? 'Train more or upgrade your treadmill to come 1st' : '';
   $('result').hidden = false;
+  if (m.place === 1) throwConfetti(me.x, me.z);
   $('closeResult').focus();
 }
 
@@ -294,7 +176,6 @@ function showBoard(list) {
 function showBanner() {
   for (const id of ['treadmill', 'shoes']) $(id).hidden = Boolean(race);
   $('leave').hidden = !race;
-  raceSign.visible = !race;
   let text;
   let count = '';
   if (race) {
@@ -406,14 +287,7 @@ function moveMe(dt) {
   if (me.y === 0) me.vy = 0;
 }
 
-function poseRunner(runner, pace, dt) {
-  runner.root.position.set(runner.x, runner.y + (onTreadmill(runner.x, runner.z) ? 0.27 : 0), runner.z);
-  runner.root.rotation.y = runner.r;
-  runner.phase += dt * Math.min(26, 6 + pace * 0.35);
-  const swing = pace > 0.5 ? Math.sin(runner.phase) * Math.min(1.1, 0.5 + pace * 0.02) : 0;
-  runner.legs[0].rotation.x = runner.arms[1].rotation.x = swing;
-  runner.legs[1].rotation.x = runner.arms[0].rotation.x = -swing;
-}
+const liftAt = (runner) => (onTreadmill(runner.x, runner.z) ? 0.25 : 0);
 
 const turnTowards = (from, to, ease) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * ease;
 
@@ -461,20 +335,16 @@ renderer.setAnimationLoop((now) => {
       runner.r = turnTowards(runner.r, target.isTraining && pace < 1 ? 0 : target.r, ease);
     }
     if (target.isTraining) pace = Math.max(pace, target.speed);
-    poseRunner(runner, pace * 3, dt);
+    poseRunner(runner, pace * 3, dt, liftAt(runner));
   }
-  beltMap.offset.y = (beltMap.offset.y + dt * Math.min(6, 1 + stats.treadmill * 0.35)) % 1;
-
-  const distance = 13;
+  const distance = 12;
   camera.position.set(
     me.x + Math.sin(yaw) * Math.cos(pitch) * distance,
     2.5 + me.y * 0.5 + Math.sin(pitch) * distance,
     me.z + Math.cos(yaw) * Math.cos(pitch) * distance);
-  // Stay inside the gym walls
-  camera.position.x = Math.max(WORLD.minX - 2, Math.min(WORLD.maxX + 2, camera.position.x));
-  camera.position.z = Math.min(BACK_WALL - 1.5, camera.position.z);
+  updateScene(dt, me, Boolean(race), stats.treadmill);
   camera.lookAt(me.x, 2.8 + me.y * 0.5, me.z);
-  const fov = 65 + Math.min(30, race ? Math.max(0, me.pace - 5) * 1.4 : 0);
+  const fov = 62 + Math.min(30, race ? Math.max(0, me.pace - 5) * 1.4 : 0);
   camera.fov += (fov - camera.fov) * (1 - Math.exp(-5 * dt));
   camera.updateProjectionMatrix();
   renderer.render(scene, camera);
