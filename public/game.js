@@ -1,6 +1,6 @@
 import {
   WORLDS, TRACK, FINISH_Z, RACE_LENGTH, SHOES, PLACES, START_SPEED,
-  runSpeed, walkSpeed, treadmillCost, trainPerSecond, prizeFor, onTreadmill, clampMove,
+  runSpeed, walkSpeed, treadmillCost, trainPerSecond, botsFor, prizeFor, onTreadmill, clampMove,
 } from './rules.js';
 import { discard, createRunner, poseRunner } from './models.js';
 import { renderer, scene, camera, treadmillPaint, LEVEL_COLORS, updateScene, throwConfetti, showWorld, WORLD_COLORS } from './scene.js';
@@ -169,7 +169,10 @@ function openWorlds() {
     button.disabled = locked || n === stats.world;
     button.style.backgroundColor = WORLD_COLORS[n];
     right.textContent = locked ? `Reach ${world.speed} m/s` : n === stats.world ? 'You are here' : 'Go';
-    fillButton(button, world.name, `${world.bots > 1 ? `Bots ${Math.round((world.bots - 1) * 100)}% faster, training` : 'Training'} x${world.train}, prizes x${world.money}`);
+    const round = stats.rounds?.[n] ?? 1;
+    const bots = botsFor(round, n);
+    fillButton(button, world.name, `Round ${round}: bots run ${Math.floor(bots[0].speed)} to ${Math.ceil(bots[4].speed)} m/s, `
+      + `1st wins $${format(prizeFor(round, 1, n))}, training x${world.train}`);
     button.prepend(right);
     button.onclick = () => { $('worldPanel').hidden = true; yaw = 0; send({ t: 'world', world: n }); };
     return button;

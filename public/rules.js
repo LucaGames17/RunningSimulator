@@ -3,14 +3,17 @@
 
 // ---------- Worlds ----------
 
-// Reach the speed to unlock the world. bots is how much faster the bots are there;
-// train and money multiply what you earn.
+// Reach the speed to unlock the world. Each world has its own rounds:
+//   bots  = typical bot speed in round 1. The slowest is 0.8 of this, which is
+//           still faster than the unlock speed, so you always arrive in last place.
+//   train = multiplies what the treadmill gives you there
+//   prize = money for coming 1st in round 1
 export const WORLDS = [
-  { name: 'Stadium', speed: 0, bots: 1, train: 1, money: 1 },
-  { name: 'Beach', speed: 25, bots: 1.15, train: 1.5, money: 2 },
-  { name: 'Snow', speed: 60, bots: 1.3, train: 2, money: 4 },
-  { name: 'Volcano', speed: 120, bots: 1.5, train: 3, money: 8 },
-  { name: 'Space', speed: 250, bots: 1.75, train: 5, money: 15 },
+  { name: 'Stadium', speed: 0, bots: 15, train: 1, prize: 20 },
+  { name: 'Beach', speed: 25, bots: 33, train: 1.5, prize: 600 },
+  { name: 'Snow', speed: 60, bots: 79, train: 2, prize: 20000 },
+  { name: 'Volcano', speed: 120, bots: 158, train: 3, prize: 300000 },
+  { name: 'Space', speed: 250, bots: 329, train: 5, prize: 6000000 },
 ];
 
 // ---------- Getting faster ----------
@@ -42,17 +45,17 @@ export const RACE_LENGTH = 100;
 export const SAFETY_CAP = 200;
 const BOT_NAMES = ['Tom', 'Mia', 'Leo', 'Zoe', 'Max', 'Ava', 'Sam', 'Ivy', 'Kai', 'Eva', 'Ben', 'Lily', 'Finn', 'Ruby', 'Jake'];
 // Come 1st and the next round has bots that are 14% faster. The rounds never end.
-export const botSpeed = (round) => 15 * 1.14 ** (round - 1);
+export const botSpeed = (round, world = 0) => WORLDS[world].bots * 1.14 ** (round - 1);
 const BOT_PACE = [0.8, 0.92, 1.04, 1.07, 1.1];
 export const botsFor = (round, world = 0) => BOT_PACE.map((pace, i) => ({
   name: BOT_NAMES[(round * 5 + i * 4) % BOT_NAMES.length],
-  speed: Math.round(botSpeed(round) * WORLDS[world].bots * pace * 100) / 100,
+  speed: Math.round(botSpeed(round, world) * pace * 100) / 100,
 }));
 
 export const PLACES = ['1st', '2nd', '3rd', '4th', '5th', '6th'];
 const PLACE_SHARE = [1, 0.6, 0.4, 0.25, 0.15, 0.1];
 export const prizeFor = (round, place, world = 0) => Math.round(
-  20 * 1.7 ** (round - 1) * PLACE_SHARE[place - 1] * WORLDS[world].money);
+  WORLDS[world].prize * 1.7 ** (round - 1) * PLACE_SHARE[place - 1]);
 export const placeAtSpeed = (bots, speed) => 1 + bots.filter((b) => b.speed > speed).length;
 
 // ---------- The world (the track runs towards -z) ----------

@@ -158,17 +158,30 @@ describe('game', { concurrency: true, timeout: 30000 }, () => {
     assert.ok(gained > 2.5 && gained < 3.5, `gained ${gained}`);
   });
 
-  test('each world has faster bots than the last', () => {
-    for (let w = 1; w < WORLDS.length; w++) {
-      botsFor(5, w).forEach((bot, i) => assert.ok(bot.speed > botsFor(5, w - 1)[i].speed * 1.1));
-      for (const key of ['speed', 'train', 'money']) assert.ok(WORLDS[w][key] > WORLDS[w - 1][key]);
-    }
+  test('every bot in a world is faster than the speed that unlocks it', () => {
+    WORLDS.forEach((world, w) => {
+      for (const bot of botsFor(1, w)) assert.ok(bot.speed > world.speed * 1.04, `${bot.speed} in ${world.name}`);
+      if (w) for (const key of ['speed', 'bots', 'train', 'prize']) assert.ok(world[key] > WORLDS[w - 1][key]);
+    });
   });
 
-  test('races use the bots and prizes of the world', async (t) => {
-    const p = await race(t, { speed: WORLDS[2].speed, world: 2, round: ROUND }, WORLDS[2].speed);
-    assert.deepEqual(p.result.bots, botsFor(ROUND, 2));
-    assert.deepEqual([p.result.place, p.result.world, p.stats.money], [1, 2, prizeFor(ROUND, 1) * WORLDS[2].money]);
+  test('worlds have their own rounds, bots and prizes', async (t) => {
+    const speed = botSpeed(2, 2); // enough to win round 1 in Snow
+    const p = await race(t, { speed, world: 2, round: 9 }, speed);
+    assert.deepEqual(p.result.bots, botsFor(1, 2));
+    assert.deepEqual([p.result.place, p.result.world, p.stats.money], [1, 2, WORLDS[2].prize]);
+    assert.deepEqual(p.stats.rounds, [9, 1, 2, 1, 1]);
+  });
+
+  test('being just faster than the best bot wins, even in the fastest world', async (t) => {
+    const speed = botsFor(1, 4)[4].speed * 1.01;
+    const p = await race(t, { speed, world: 4 }, speed);
+    assert.equal(p.result.place, 1);
+  });
+
+  test('you arrive in a new world in last place', async (t) => {
+    const p = await race(t, { speed: WORLDS[2].speed, world: 2 }, WORLDS[2].speed);
+    assert.equal(p.result.place, 6);
   });
 
   test('upgrades and shoes need enough money', async (t) => {

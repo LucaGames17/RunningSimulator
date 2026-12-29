@@ -51,13 +51,14 @@ let nextId = 1;
 const send = (p, msg) => {
   if (p.ws.readyState === 1) p.ws.send(JSON.stringify(msg));
 };
+const roundOf = (p) => p.rounds[p.world];
 const speedOf = (p) => runSpeed(p.speed, p.shoes);
 
 function sendStats(p) {
   p.dirty = false;
   send(p, {
     t: 'stats', speed: p.speed, money: p.money,
-    treadmill: p.treadmill, shoes: p.shoes, round: p.round, world: p.world,
+    treadmill: p.treadmill, shoes: p.shoes, round: roundOf(p), rounds: p.rounds, world: p.world,
   });
 }
 
@@ -96,27 +97,31 @@ function move(p, m) {
 // ---------- The race ----------
 
 function startRace(p) {
-  p.bots = botsFor(p.round, p.world);
+  p.bots = botsFor(roundOf(p), p.world);
   teleport(p, TRACK.playerLane, TRACK.startZ);
   p.goAt = Date.now() + COUNTDOWN_MS;
   p.movedAt = p.goAt;
   p.allowance = 1 + speedOf(p) * 0.1; // very fast runners cover a lot of ground between messages
   p.pingAt = Date.now();
   p.ws.ping(); // measures lag, so a slow connection doesn't cost you places
-  send(p, { t: 'race', round: p.round, bots: p.bots, countdown: COUNTDOWN_MS });
+  send(p, { t: 'race', round: roundOf(p), bots: p.bots, countdown: COUNTDOWN_MS });
 }
 
-const raceSeconds = (p, now) => Math.max(0.001, (now - p.goAt - p.lag) / 1000);
+// Time lost between frames and messages. Fast races last under half a second, so it
+// would cost you places. Your speed is still capped at your real speed in finishRace.
+const TIMING_SLACK_MS = 100;
+const raceSeconds = (p, now) => Math.max(0.001, (now - p.goAt - p.lag - TIMING_SLACK_MS) / 1000);
 
 function finishRace(p, now) {
-  const { bots, round } = p;
+  const { bots } = p;
+  const round = roundOf(p);
   const finished = p.z <= FINISH_Z;
   const speed = Math.min(speedOf(p), RACE_LENGTH / raceSeconds(p, now));
   const place = finished ? placeAtSpeed(bots, speed) : bots.length + 1;
   const prize = prizeFor(round, place, p.world);
   p.money += prize;
   const nextRound = place === 1 && round < SAFETY_CAP;
-  if (nextRound) p.round++;
+  if (nextRound) p.rounds[p.world]++;
   sendStats(p);
   backToGym(p);
   send(p, { t: 'result', bots, round, world: p.world, place, prize, nextRound, seconds: finished ? RACE_LENGTH / speed : null });
@@ -202,7 +207,8 @@ function join(ws, m) {
     money: savedInt(save.money, 0, 1e60),
     treadmill: savedInt(save.treadmill, 1, SAFETY_CAP),
     shoes: savedInt(save.shoes, 0, SHOES.length - 1),
-    round: savedInt(save.round, 1, SAFETY_CAP),
+    // Older saves had one round for the whole game
+    rounds: WORLDS.map((_, i) => savedInt(save.rounds?.[i] ?? (i === 0 ? save.round : 1), 1, SAFETY_CAP)),
     world: savedInt(save.world, 0, WORLDS.length - 1),
     bots: null, goAt: 0, lag: 0, pingAt: 0,
     epoch: 0, allowance: 5, movedAt: Date.now(), isTraining: false, dirty: false,
