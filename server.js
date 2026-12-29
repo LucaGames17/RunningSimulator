@@ -158,8 +158,8 @@ setInterval(() => {
       p.speed += trainPerSecond(p.treadmill) * dt;
       p.dirty = true;
     }
-    // Every bot has finished, so stop waiting
-    if (p.bots && raceSeconds(p, now) > RACE_LENGTH / p.bots[0].speed + 1) finishRace(p, now);
+    // Everyone has had time to finish, so stop waiting
+    if (p.bots && raceSeconds(p, now) > RACE_LENGTH / Math.min(p.bots[0].speed, speedOf(p)) + 3) finishRace(p, now);
     if (p.dirty && ticks % 3 === 0) sendStats(p);
   }
   const text = JSON.stringify({

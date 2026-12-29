@@ -123,7 +123,7 @@ describe('game', { concurrency: true, timeout: 30000 }, () => {
   });
 
   test('racing still works at a huge speed', async (t) => {
-    const p = await race(t, { speed: 400, round: 30 }, 400);
+    const p = await race(t, { speed: 400, round: 28 }, 400);
     assert.equal(p.result.place, 1);
     assert.equal(p.teleports, 2, 'only to the start line and back');
   });
@@ -131,6 +131,13 @@ describe('game', { concurrency: true, timeout: 30000 }, () => {
   test('not finishing counts as last', async (t) => {
     const p = await race(t, late, null);
     assert.deepEqual([p.result.place, p.result.seconds, p.stats.money], [6, null, prizeFor(ROUND, 6)]);
+  });
+
+  test('someone slower than every bot is last, but still gets to finish', async (t) => {
+    assert.equal(placeAtSpeed(botsFor(1), START_SPEED), 6); // like a brand-new player
+    const p = await race(t, { speed: 14, round: ROUND }, 14);
+    assert.equal(p.result.place, 6);
+    assert.ok(p.result.seconds > 7, `took ${p.result.seconds}`);
   });
 
   test('upgrades and shoes need enough money', async (t) => {
